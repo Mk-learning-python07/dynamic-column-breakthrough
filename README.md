@@ -7,8 +7,7 @@ balances along the bed and plots the outlet response.
 
 It runs entirely on your own machine. No account, no installer, no telemetry.
 
-**Current release: `2026.09v1` — Windows only.** macOS and Linux builds will
-follow.
+**Current release: `2026.09v2` — Windows and Linux.** A macOS build will follow.
 
 📖 **[Full documentation is in the Wiki](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki)**
 
@@ -146,7 +145,7 @@ uvicorn, KaTeX, SheetJS); full attributions are in the app under **© Credits**.
 
 ## Citation
 
-> Anand, M. (2026). *Dynamic Column Breakthrough Simulator* (version 2026.09v1)
+> Anand, M. (2026). *Dynamic Column Breakthrough Simulator* (version 2026.09v2)
 > [computer software]. https://github.com/Mk-learning-python07/dynamic-column-breakthrough
 
 Please also cite the sources behind whichever preset and theory your result
