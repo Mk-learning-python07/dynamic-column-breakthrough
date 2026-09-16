@@ -16,25 +16,42 @@ It runs entirely on your own machine. No account, no installer, no telemetry.
 ## Download and run
 
 1. Go to [Releases](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/releases)
-   and download `BreakthroughSimulator-windows.exe` (about 224 MB).
-2. Double-click it.
+   and download `BreakthroughSimulator-windows.exe` (about 224 MB) for
+   Windows 10/11, or `BreakthroughSimulator-linux-x86_64.tar.gz` (about 96 MB)
+   for Linux (x86_64).
+2. **Windows** — double-click the `.exe`.
+   **Linux** — extract the archive and run the launcher:
+
+   ```
+   tar -xzf BreakthroughSimulator-linux-x86_64.tar.gz
+   cd BreakthroughSimulator-linux-x86_64
+   ./run-breakthrough-simulator.sh
+   ```
+
+   Optionally `./install.sh` once, from a permanent folder, to add it to your
+   application menu.
 3. Your browser opens at `http://127.0.0.1:8000` after a few seconds.
 
 Nothing is installed, no administrator rights are requested, and no registry
-keys, services or startup entries are created. Delete the file and it is gone.
-Close the browser tab and the background process exits within about half a
-minute.
+keys, services or startup entries are created. Delete the file or folder and it
+is gone. Close the browser tab and the background process exits within about
+half a minute.
 
-Two things to expect on first run: Windows will show *"Windows protected your
-PC"* because the build is unsigned — click **More info → Run anyway** — and the
-first launch takes a few extra seconds while roughly 200 MB of Python and
-scientific libraries unpack. Both are explained in
+The Linux download is a folder, not a single file — keep the extracted layout
+intact, the launcher needs `BreakthroughSimulator/_internal/` beside it.
+
+Expect on first run: Windows shows *"Windows protected your PC"* because the
+build is unsigned — click **More info → Run anyway**. The Windows build also
+takes a few extra seconds on every launch while roughly 200 MB of Python and
+scientific libraries unpack; the Linux build is already unpacked and starts
+immediately. Both are covered in
 [Troubleshooting](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Troubleshooting).
 
 **Verify your download** against the `SHA256SUMS` published with each release:
 
 ```
-certutil -hashfile BreakthroughSimulator-windows.exe SHA256
+certutil -hashfile BreakthroughSimulator-windows.exe SHA256      Windows
+sha256sum -c SHA256SUMS                                          Linux
 ```
 
 ## What it does
