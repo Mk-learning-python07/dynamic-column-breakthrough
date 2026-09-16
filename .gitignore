@@ -1,0 +1,11 @@
+# Binaries-only release: ignore everything, then re-admit the public documents.
+# Verify with `git status --short` before every commit. If anything other than
+# the files below appears, stop.
+
+*
+
+!.gitignore
+!README.md
+!LICENSE
+!PRIVACY.md
+!SECURITY.md
