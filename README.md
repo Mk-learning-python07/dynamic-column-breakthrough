@@ -108,8 +108,6 @@ it.
 ## Before you rely on it
 
 - **Dry basis only** — water vapour and humidity co-adsorption are not modelled.
-- **Two components, single column, one step** — no cycle scheduling, no
-  pressure equalisation, no multi-column PSA/TSA sequence.
 - **Educational and exploratory use.** Validate against your own data and apply
   engineering judgement before using results in design. The author accepts no
   liability for results applied beyond that purpose.
