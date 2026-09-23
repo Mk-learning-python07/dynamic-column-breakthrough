@@ -7,7 +7,7 @@ balances along the bed and plots the outlet response.
 
 It runs entirely on your own machine. No account, no installer, no telemetry.
 
-**Current release: `2026.09v2` — Windows and Linux.** A macOS build will follow.
+**Current release: `2026.09v3` — Windows and Linux.** No macOS build yet; run from source on a Mac.
 
 📖 **[Full documentation is in the Wiki](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki)**
 
@@ -29,8 +29,9 @@ It runs entirely on your own machine. No account, no installer, no telemetry.
    ```
 
    Optionally `./install.sh` once, from a permanent folder, to add it to your
-   application menu.
-3. Your browser opens at `http://127.0.0.1:8000` after a few seconds.
+   application menu. To upgrade, run the new version's `install.sh` the same
+   way; it replaces the previous installation.
+3. Your browser opens at `http://127.0.0.1:8000` after a few seconds (the next free port if something else already has 8000).
 
 Nothing is installed, no administrator rights are requested, and no registry
 keys, services or startup entries are created. Delete the file or folder and it
@@ -61,13 +62,12 @@ case being CO₂/N₂ post-combustion capture — in either direction:
 
 - **Adsorption (breakthrough).** The bed starts clean and you watch the
   concentration and temperature fronts reach the outlet.
-- **Desorption (purge).** The bed starts saturated at feed equilibrium and
-  clears under a purge at reduced pressure.
+- **Desorption (purge).** The bed starts at equilibrium with the feed and is
+  purged at the same flow, temperature and pressure with $y_1=0$.
 
 Six state variables are tracked in every cell — mole fraction of each component,
 total pressure, gas temperature, wall temperature, and adsorbed loading of each
-component — so the answer is genuinely dynamic rather than an equilibrium
-shortcut. The wall carries its own energy balance and thermal mass, which is why
+component. The wall carries its own energy balance and thermal mass, which is why
 the temperature response outlasts the concentration front instead of tracking
 it.
 
@@ -77,31 +77,41 @@ it.
 
 - Coupled mass, momentum and energy balances, non-isothermal, with a separate
   wall energy balance
-- **11 isotherm models** per component: Linear, Langmuir (SSL), Dual-Site
-  Langmuir, Toth, Sips/Hill, Freundlich, Anti-Langmuir, Quadratic, BET, Type V,
-  Sips+Henry
+- **13 isotherm models** per component: Linear, Langmuir (SSL), Dual-Site
+  Langmuir, Dual-Site Langmuir-Freundlich, Dual-Site BET, Toth, Sips/Hill,
+  Freundlich, Anti-Langmuir, Quadratic, BET, Type V, Sips+Henry
 - Mixture equilibrium by **IAST** (any model) or **extended-Langmuir
-  competitive** mixing (SSL/DSL, faster)
+  competitive** mixing (SSL/DSL only)
+- **4 axial-dispersion correlations** (Ruthven Ch. 7), each evaluated at the
+  operating point before you choose; Wakao, Eq. 7.11, is the default
 - **5 mass-transfer modes**: macropore, film, micropore, combined
   (resistances in series, individually selectable), or a directly entered LDF
   constant
-- **Ergun or Darcy** momentum balance — Darcy runs ~3.4× faster where the
-  inertial term is negligible
-- 13 gases, with noble gases correctly reduced to zero capacity
-- **5 adsorbent presets** with properties traced to the source paper: Zeolite
-  13X, Activated Carbon, CALF-20, Mg-MOF-74, UTSA-16
+- **Ergun or Darcy** momentum balance, with \(Re_p\) reported per run so you
+  can tell whether dropping the inertial term is defensible for your case
+- 12 selectable gases, with the noble gases reduced to zero capacity
+- **5 adsorbent presets**, each naming the paper its numbers come from. Zeolite
+  13X, Activated Carbon and CALF-20 carry bed and particle properties from that
+  paper as well; Mg-MOF-74 and UTSA-16 ship **isotherm parameters only**, so
+  their physical properties are left at whatever was last active and must be
+  set for your own material — the app says so when you select them
 
 **Numerics**
 
 - Finite volume with WENO reconstruction, 6N coupled ODEs
 - SUNDIALS CVODE (implicit BDF) with a sparse SuperLU_MT linear solver
-- 97 engine self-checks pass for every published build
+- If CVODE will not converge, the same equations are retried with SciPy LSODA
+  and then SciPy BDF. A run finished by a fallback says so, in the app and in
+  the exported report, because the fallbacks do not enforce the non-negativity
+  constraints CVODE does
+- 120 engine self-checks pass for every published build
 
 **Working with results**
 
 - Breakthrough curves, normalised molar flow, temperature profiles, pressure,
   velocity, loading and wall temperature — against real time or dimensionless τ
-- Mass-balance closure reported against two independent references
+- Every run checked two ways, per component: accumulated loading against the
+  isotherm at feed conditions, and mole conservation across the column
 - Every dimensionless group computed and displayed per run
 - Save and reload complete cases as JSON; export a formatted report with
   equations, figures and citations
@@ -114,7 +124,7 @@ it.
 |---|---|
 | [Using the App](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Using-the-App) | Quick start, every tab, saving cases, reports, overlaying your data |
 | [The Model](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/The-Model) | Governing equations, dimensionless groups, numerics, verification |
-| [Isotherm Models](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Isotherm-Models) | All eleven models, IAST and competitive mixing |
+| [Isotherm Models](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Isotherm-Models) | All thirteen models, IAST and competitive mixing |
 | [Mass Transfer](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Mass-Transfer) | LDF, resistances in series, the five modes |
 | [Adsorbent Presets](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Adsorbent-Presets) | The five presets and their sources |
 | [Limitations](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Limitations) | What it does not model |
@@ -160,7 +170,7 @@ uvicorn, KaTeX, SheetJS); full attributions are in the app under **© Credits**.
 
 ## Citation
 
-> Anand, M. (2026). *Dynamic Column Breakthrough Simulator* (version 2026.09v2)
+> Anand, M. (2026). *Dynamic Column Breakthrough Simulator* (version 2026.09v3)
 > [computer software]. https://github.com/Mk-learning-python07/dynamic-column-breakthrough
 
 Please also cite the sources behind whichever preset and theory your result
