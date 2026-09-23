@@ -16,7 +16,7 @@ It runs entirely on your own machine. No account, no installer, no telemetry.
 ## Download and run
 
 1. Go to [Releases](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/releases)
-   and download `BreakthroughSimulator-windows.exe` (about 224 MB) for
+   and download `BreakthroughSimulator-windows.exe` (about 242 MB) for
    Windows 10/11, or `BreakthroughSimulator-linux-x86_64.tar.gz` (about 96 MB)
    for Linux (x86_64).
 2. **Windows** — double-click the `.exe`.
