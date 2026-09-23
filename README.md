@@ -7,7 +7,7 @@ balances along the bed and plots the outlet response.
 
 It runs entirely on your own machine. No account, no installer, no telemetry.
 
-**Current release: `2026.09v3` — Windows and Linux.** No macOS build yet; run from source on a Mac.
+**Current release: `2026.09v3` — Windows and Linux.** No macOS build yet - planned for a future release.
 
 📖 **[Full documentation is in the Wiki](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki)**
 
