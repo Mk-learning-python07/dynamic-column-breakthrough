@@ -7,7 +7,7 @@ balances along the bed and plots the outlet response.
 
 It runs entirely on your own machine. No account, no installer, no telemetry.
 
-**Current release: `2026.09v3` — Windows and Linux.** No macOS build yet - planned for a future release.
+**Current release: `2026.09v3` — Windows and Linux.** No macOS build yet; run from source on a Mac.
 
 📖 **[Full documentation is in the Wiki](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki)**
 
@@ -83,7 +83,8 @@ it.
 - Mixture equilibrium by **IAST** (any model) or **extended-Langmuir
   competitive** mixing (SSL/DSL only)
 - **4 axial-dispersion correlations** (Ruthven Ch. 7), each evaluated at the
-  operating point before you choose; Wakao, Eq. 7.11, is the default
+  operating point before you choose; Ruthven's basic correlation, Eq. 7.6,
+  is the default
 - **5 mass-transfer modes**: macropore, film, micropore, combined
   (resistances in series, individually selectable), or a directly entered LDF
   constant
