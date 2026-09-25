@@ -47,13 +47,12 @@ We receive nothing.
 
 If you would rather not make that request at all, leave the setting off. Nothing else in the
 app depends on it, and you can check the download page yourself whenever you like. You can turn
-it on or off at any time under **© Credits**.
+it on or off at any time under **Credits** (footer, or the **Case** menu).
 
 ## Fonts
 
-The interface prefers two typefaces and will fetch them from Google Fonts if your machine
-happens to be online. If it cannot, it quietly uses fonts you already have and looks very
-slightly different. Nothing else about the app needs the internet.
+The two typefaces (Inter and IBM Plex Mono, both SIL Open Font License) ship inside the app.
+Nothing is fetched from Google Fonts or anywhere else; the app looks the same online or off.
 
 ## No tracking, stated plainly
 
