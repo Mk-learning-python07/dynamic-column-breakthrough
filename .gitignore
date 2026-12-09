@@ -1,11 +1,32 @@
-# Binaries-only release: ignore everything, then re-admit the public documents.
-# Verify with `git status --short` before every commit. If anything other than
-# the files below appears, stop.
+# Build outputs
+build/
+dist/
+dist-web/
+web-site.tar.gz
+*.spec
+release-assets/
 
-*
+# Compiled C core and WebAssembly (built from core/)
+core/*.so
+core/*.dll
+core/*.dylib
+core/*.lib
+core/*.pdb
+core/*.tmp
+web/engine/bt_core.wasm
 
-!.gitignore
-!README.md
-!LICENSE
-!PRIVACY.md
-!SECURITY.md
+# Python
+__pycache__/
+*.py[cod]
+.venv*/
+venv/
+
+# Run output
+logs/
+*.log
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

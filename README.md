@@ -1,25 +1,49 @@
 # Dynamic Column Breakthrough Simulator
 
-A desktop application for simulating two-component, non-isothermal adsorption
+A simulator for two-component, non-isothermal adsorption
 breakthrough in a packed column. Select two gases and an adsorbent, define the
 operating conditions, and the simulator solves the coupled mass, momentum and
 energy balances along the bed and plots the outlet response.
 
-It runs entirely on your own machine, with no account, no installer and no
-telemetry.
+It runs entirely on your own machine, in your browser or as a desktop app, with
+no account and no telemetry.
 
-**Current release: `2026.09v4` for Windows and Linux.** A macOS build is planned.
+**▶ [Open it in your browser](https://mk-learning-python07.github.io/dynamic-column-breakthrough/)** — nothing to install; Windows, macOS,
+Linux and ChromeOS.
+
+**Current release: `2026.09v5`** — the new web version, plus desktop downloads
+for Windows and Linux, on a compiled engine 7–31× faster than before. See
+the [release notes](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/releases/latest).
 
 **Full documentation is available in the [Wiki](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki).**
 
 ---
 
-## Download and run
+## Two ways to run it
+
+### In your browser
+
+Open **[https://mk-learning-python07.github.io/dynamic-column-breakthrough/](https://mk-learning-python07.github.io/dynamic-column-breakthrough/)** in a recent Chrome, Edge, Firefox or Safari.
+
+The page loads once (about 3 MB) and then runs inside the tab. The solver is the
+same C engine as the desktop app, compiled to WebAssembly, so results match the
+desktop app to solver precision and a typical run takes under two seconds. Every
+feature of the desktop app is there: all presets, charts and exports, saving and
+loading cases, and overlaying your own measurements.
+Nothing you enter or upload is sent anywhere: there is no server behind the page
+to send it to. Saved cases go to your Downloads folder, and the case library is
+kept in your browser's own storage on your computer.
+
+### Desktop app
+
+The same simulator as a program you keep, for working without an internet
+connection or where your institution prefers installed software.
 
 1. Go to [Releases](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/releases)
    and download `BreakthroughSimulator-windows.exe` (about 242 MB) for
-   Windows 10/11, or `BreakthroughSimulator-linux-x86_64.tar.gz` (about 96 MB)
-   for Linux (x86_64).
+   Windows 10/11, or `BreakthroughSimulator-linux-x86_64.tar.gz` (about 98 MB)
+   for Linux (x86_64, glibc 2.28 or newer: Ubuntu 20.04, Debian 10,
+   RHEL / Rocky / AlmaLinux 8, Fedora 29 and later).
 2. **Windows** — double-click the `.exe`.
    **Linux** — extract the archive and run the launcher:
 
@@ -84,8 +108,8 @@ concentration front.
   Langmuir, Dual-Site Langmuir-Freundlich, Dual-Site BET, Toth, Sips/Hill,
   Freundlich, Anti-Langmuir, Quadratic, BET, Type V, Sips+Henry
 - Mixture equilibrium by **IAST** (any model) or **extended-Langmuir
-  competitive** mixing (SSL/DSL only); each preset carries its own rule, and the
-  Zeolite 13X default uses competitive mixing
+  competitive** mixing (SSL/DSL only); each preset carries its own rule; the
+  Zeolite 13X default and CALF-20 use competitive mixing
 - Feed composition across its full range, with the flow entered in
   SLPM, SCCM, NLPM, NmL/min, SCFH, SCFM (editable reference $`T`$, $`P`$), LPM,
   mL/min, m³/h, mol/s or mmol/min — or directly as the interstitial velocity $`v_0`$
@@ -120,12 +144,18 @@ concentration front.
 - Finite-volume discretisation with WENO reconstruction, upwinded by the local
   flow direction (6N coupled ODEs), robust on demanding cases including brief
   flow reversal at start-up
-- SUNDIALS CVODE (implicit BDF) with a sparse SuperLU_MT linear solver
-- Should CVODE fail to converge, the same equations are retried with SciPy LSODA
-  and then SciPy BDF. Any run completed by a fallback is identified as such in
-  the app and in the exported report, since the fallbacks do not enforce the
-  non-negativity constraints that CVODE does
-- A built-in suite of 139 engine self-checks passes for every published build
+- A compiled C engine: SUNDIALS CVODE (implicit BDF) with a banded LU solver
+  and stability-limit detection; a run that stalls is restarted at order 4. The
+  same engine runs in the desktop app and, as WebAssembly, in the browser, 7–31×
+  faster than the earlier Python engine
+- The Python engine (CVODE with SuperLU_MT, retried with SciPy LSODA and BDF if
+  it fails to converge) stays in the desktop app for comparison
+  (`BT_ENGINE=py`); any run completed by a fallback is flagged, since the
+  fallbacks do not enforce non-negativity
+- Inputs that make the bed pressure drop too small to resolve are flagged before
+  the run, with the inputs to change
+- A built-in suite of 144 engine self-checks passes on both engines for every
+  published build
 
 **Working with results**
 
@@ -171,7 +201,12 @@ Full list: [Limitations](https://github.com/Mk-learning-python07/dynamic-column-
 
 ## Privacy
 
-The application runs locally, bound to `127.0.0.1`, and cannot be reached from
+The web version is a set of static files served by GitHub Pages. Loading the
+page means GitHub sees your IP address, as with any website; after that every
+calculation runs inside your browser tab and nothing you enter or upload leaves
+your computer. The web version makes no update check.
+
+The desktop application runs locally, bound to `127.0.0.1`, and cannot be reached from
 your network or the internet. There are no accounts, analytics or tracking. The
 only outbound request is optional: if you enable update checks, the app asks
 `api.github.com` once a week for the latest version number, and nothing else is
@@ -182,24 +217,66 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md).
 
 ## Source code
 
-The source code will be published once the underlying work has been written
-up. Until then, releases are distributed as binaries, and the SHA-256
-fingerprints and `requirements-lock.txt` shipped with each release let you
-verify exactly what you received. If you need the source sooner, for a review,
-an audit or an institutional requirement, please
-[open an issue](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/issues)
-and ask.
+Everything is in this repository: the engine, the C core, the web version, the
+interface, the tests and the build scripts. The layout:
+
+| Path | What it is |
+|---|---|
+| `bt_engine.py` | The column model in Python: isotherms, mixture equilibrium, mass transfer, the method-of-lines right-hand side, the solver driver, post-processing and the `--verify` self-test |
+| `core/` | The same model in C99 (the default engine): case builder, right-hand side, Jacobian set-up, CVODE driver and post-processing, with the SUNDIALS 7.9.0 subset it uses in `core/third_party/` |
+| `bt_core_bridge.py` | Loads the C library and runs a case on it from Python |
+| `bt_server.py` | The desktop app's local server (FastAPI), bound to `127.0.0.1` |
+| `bt.html`, `static/`, `vendor/` | The interface, shared by the desktop app and the web version; bundled KaTeX, SheetJS and fonts |
+| `web/` | The web version: the WebAssembly loader, the Web Worker, and JavaScript twins of the Python request and result code |
+| `tools/` | Builds the web version and its generated data |
+| `tests/` | Gates comparing the C engine with Python, WebAssembly with native, JavaScript with Python, and browser sweeps; results and the procedure in `tests/CHECKPOINTS.md` |
+| `autochecks/` | Headless checks of the engine, the server and the interface code |
+| `validation-calf20/` | Measured CALF-20 breakthrough data (Nguyen et al., 2022) and the script that compares the simulator with it |
+| `build_exe.py`, `build.sh`, `build.bat`, `build_macos.command` | Desktop builds (PyInstaller) |
+| `wiki/`, `publish-wiki.sh`, `publish-web.sh` | The wiki source and the scripts that publish the wiki and the web version |
+
+### Running from source
+
+Python 3.13 with the packages in `requirements.txt` (`scikit-sundae` is the
+SUNDIALS binding; conda-forge or pip):
+
+```
+pip install -r requirements.txt
+python bt_engine.py --verify          # 144 checks, must all pass
+python bt_server.py                   # opens http://127.0.0.1:8000
+```
+
+The C engine is used when its library is built; without it the app runs the
+Python engine and says so.
+
+```
+bash core/build.sh                                   # Linux / macOS, with gcc or clang
+pip install ziglang && bash core/build_windows.sh    # Windows DLL (Git Bash), or cross-built anywhere
+```
+
+The web version, served locally:
+
+```
+pip install ziglang
+python tools/build_web.py --wasm      # builds web/engine/bt_core.wasm and dist-web/
+python -m http.server -d dist-web 8090
+```
+
+Desktop builds: `python build_exe.py` (see `BUILD.md` and `PACKAGING.md`). The
+test gates and how to run them: `tests/CHECKPOINTS.md`.
 
 ## Licence
 
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — use, share and adapt
-with attribution. See [LICENSE](LICENSE). Bundled components keep their own
-licences (Python, NumPy, SciPy, scikit-sundae, SUNDIALS, SuperLU_MT, FastAPI,
-uvicorn, KaTeX, SheetJS); full attributions are in the app under **Credits** (footer, or the **Case** menu).
+The software is released under the [MIT License](LICENSE); the documentation,
+including the wiki, under [CC BY 4.0](LICENSE-DOCS.md). Bundled components keep
+their own licences (SUNDIALS, KaTeX, SheetJS, and the Inter and IBM Plex Mono
+fonts in this repository; Python, NumPy, SciPy, scikit-sundae, SuperLU_MT,
+FastAPI, uvicorn and wasi-libc in the builds); full attributions are in the app
+under **Credits** (footer, or the **Case** menu).
 
 ## Citation
 
-> Anand, M. (2026). *Dynamic Column Breakthrough Simulator* (version 2026.09v4)
+> Anand, M. (2026). *Dynamic Column Breakthrough Simulator* (version 2026.09v5)
 > [computer software]. https://github.com/Mk-learning-python07/dynamic-column-breakthrough
 
 Please also cite the sources underlying the preset and theory your results
@@ -208,6 +285,7 @@ depend on, listed under
 
 ---
 
-Developed by **Muthukrishnan Anand**, with the assistance of Claude (Anthropic).
+Developed by **Muthukrishnan Anand**, with Claude (Anthropic) as co-author of the
+code: the C engine, the web version and much of the Python were written with it.
 Bug reports and questions are welcome:
 [open an issue](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/issues).

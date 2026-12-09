@@ -1,0 +1,15 @@
+# Runtime dependencies. Install with:
+#     pip install -r requirements.txt
+#
+# scikit-sundae ships the SUNDIALS CVODE bindings the solver imports at module level
+# (as `sksundae`); nothing solves without it. Wheels exist for Windows, macOS and Linux
+# on CPython 3.9-3.13. If pip has no wheel for your platform, conda-forge has it:
+#     conda install -c conda-forge scikit-sundae
+fastapi
+uvicorn
+numpy
+scipy
+scikit-sundae
+
+# Only needed to package an executable, not to run from source:
+# pyinstaller

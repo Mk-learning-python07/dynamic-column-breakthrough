@@ -6,7 +6,14 @@ download you received is the one that was published.
 
 ---
 
-## What the program does not do
+## The web version
+
+The [web version](https://mk-learning-python07.github.io/dynamic-column-breakthrough/) is static files on GitHub Pages, served over HTTPS. It
+runs in your browser's sandbox like any web page: it cannot read your files (only the ones you
+pick in an upload dialog), cannot install anything, and sends nothing once loaded. The rest of
+this page is about the desktop app.
+
+## What the desktop program does not do
 
 - **No installer.** It is a single file you run. Nothing is installed.
 - **No administrator rights.** If something asks you to "run as administrator" to use this, it
@@ -61,9 +68,9 @@ do not run it.
 
     certutil -hashfile BreakthroughSimulator-windows.exe SHA256
 
-**macOS / Linux**
+**Linux**
 
-    shasum -a 256 -c SHA256SUMS
+    sha256sum -c SHA256SUMS --ignore-missing
 
 Compare the result with the line for your file. They should match exactly.
 
@@ -103,7 +110,7 @@ your vendor. Please also tell us which scanner and which version — that is use
   hand-edited case file is rejected with a clear message rather than being fed to the solver.
 - **Release notes shown in the update panel are escaped**, never rendered as HTML, so nothing on
   the release page can execute code inside the app.
-- **Dependencies are pinned.** Each release ships `requirements-lock.txt`, the exact package
+- **Dependencies are pinned.** Each release ships `requirements-lock.txt` (Windows) and `requirements-lock-linux.txt`, the exact package
   versions the published build was made from, so a rebuild cannot silently pull a different or
   compromised library.
 
@@ -117,23 +124,16 @@ integrity guarantee for free.
 
 ## Source code
 
-The source is not published yet. It will be released once the underlying work is written up;
-until then the downloads are binaries only.
-
-That is a deliberate choice about timing, not about hiding anything, so here is what you can
-verify in the meantime:
+The complete source is in the repository, under the MIT License: the Python and C engines, the
+web version, the interface, the tests and the build scripts. You can read what the program
+does, rebuild it yourself, and compare.
 
 - The **SHA-256 fingerprints** above tell you the file you received is exactly the file that was
   published, unaltered in transit or on any mirror.
-- Every release ships **`requirements-lock.txt`**, the exact list of library versions that build
-  was made from, so the ingredients are on the record even while the recipe is not.
-- Nothing in this document is unverifiable from the outside. A network monitor will show the app
-  making no connections at all unless you switch update checks on, and exactly one weekly
-  request to `api.github.com` if you do.
-
-If you need the source before it is published — for a review, an audit, or because your
-institution requires it before you may run an executable — please ask. That is a reasonable
-request and it will be answered.
+- Every release ships **`requirements-lock.txt`** and **`requirements-lock-linux.txt`**, the
+  exact library versions each build was made from, so a rebuild can use the same ingredients.
+- A network monitor will show the desktop app making no connections at all unless you switch
+  update checks on, and exactly one weekly request to `api.github.com` if you do.
 
 ## Reporting a problem
 
@@ -141,4 +141,4 @@ If you find a security issue, please report it privately first rather than openi
 issue, and allow a reasonable window for a fix before disclosing. Every report is welcome,
 including ones that turn out to be false alarms.
 
-*Last updated: September 2026*
+*Last updated: December 2026*

@@ -1,0 +1,27 @@
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers=(2026, 9, 5, 0),
+    prodvers=(2026, 9, 5, 0),
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo([
+      StringTable('040904B0', [
+        StringStruct('CompanyName', 'Muthukrishnan Anand'),
+        StringStruct('FileDescription', 'Dynamic Column Breakthrough Simulator'),
+        StringStruct('FileVersion', '2026.09v5'),
+        StringStruct('InternalName', 'BreakthroughSimulator'),
+        StringStruct('LegalCopyright', 'Copyright (c) 2026 Muthukrishnan Anand. CC BY 4.0'),
+        StringStruct('OriginalFilename', 'BreakthroughSimulator.exe'),
+        StringStruct('ProductName', 'Breakthrough Simulator'),
+        StringStruct('ProductVersion', '2026.09v5')
+      ])
+    ]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ]
+)
