@@ -13,7 +13,7 @@ const TOUR_STEPS = [ {
 }, {
   sel: ".section-header",
   title: "2. Isotherm Model",
-  body: "Pick a validated preset or set each component's isotherm model independently. The Zeolite 13X default uses the extended-Langmuir (competitive) mixture rule; the other presets use IAST, which works with all 13 models. Competitive mixing is non-iterative but defined only for SSL and DSL.",
+  body: "Pick a literature preset or set each component's isotherm model independently. The Zeolite 13X default uses the extended-Langmuir (competitive) mixture rule; the other presets use IAST, which works with all 13 models. Competitive mixing is non-iterative but defined only for SSL and DSL.",
   section: "Isotherm Model",
   before: () => openSectionByTitle("Isotherm Model")
 }, {

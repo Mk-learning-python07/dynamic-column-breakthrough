@@ -1,121 +1,130 @@
   /* ==================================================================
-     COLOUR SYSTEM
+     COLOUR SYSTEM ("ink and indigo")
      -------------------------------------------------------------------
      Built for a dense scientific UI: 10-12px monospace numerals, long
      reading sessions, and canvas charts that have to match the chrome
-     around them. Three rules shape it.
+     around them. Three rules shape it. The live values are the token
+     blocks in v5.css, which load after this file; the blocks below are
+     the same palette and only matter if v5.css is absent.
 
-     1. NEUTRALS CARRY THE LAYOUT, NOT COLOUR. Both ramps sit at very low
-        chroma on a cool-green axis (~165 deg) so the interface reads as
-        instrumentation and every saturated pixel on screen belongs to
-        data. The dark base is lifted off pure black (#0a100e, not #000)
-        because white text on true black haloes on OLED panels.
+     1. NEUTRALS CARRY THE LAYOUT, NOT COLOUR. Both ramps are near-neutral
+        greys with a faint cool cast (the page is a step darker than the cards in light mode, and a step darker again in dark mode), so every saturated pixel on screen
+        belongs to data or to an action. The dark base is lifted off pure
+        black (#050609, not #000) because white text on true black haloes
+        on OLED panels.
 
-     2. ACCENT AND STATUS ARE DIFFERENT CHANNELS. Teal means "you can
-        interact with this" - links, focus, the active tab. Green / amber
-        / red mean "this is the state of your result". They were the same
-        value before, which made a PASS verdict and a hyperlink
-        indistinguishable. Success is now a true green (~120 deg), well
-        clear of the teal accent in hue, and the three status colours are
-        separated in lightness as well as hue so they survive greyscale
-        printing and red-green colour vision deficiency.
+     2. ONE ACCENT, AND IT IS NOT A STATUS. Indigo means "you can act on
+        this": the Run button, links, focus, the current step. Green /
+        amber / red mean "this is the state of your result" and never
+        double as decoration. Chart series use the Okabe-Ito colour-blind
+        safe set (blue and vermillion for the two components), with a
+        lighter step of each hue for dark mode.
 
-     3. EVERY PAIR IS MEASURED, NOT EYEballed. All text clears WCAG AA
-        4.5:1 against every surface it is used on, and --line-lit (the
-        boundary of inputs, buttons and other interactive controls)
-        clears the 3:1 required by WCAG 1.4.11 for UI components. That is
-        why --border and --line-lit are separate tokens: --border is a
-        decorative divider and may be subtle, --line-lit outlines a
-        control and may not.
+     3. EVERY PAIR IS MEASURED, NOT EYEBALLED. All text clears WCAG AA
+        4.5:1 against every surface it is used on, including status text
+        on its own tinted chip; --line-lit (the boundary of inputs, buttons
+        and other controls) and every chart line clear the 3:1 of WCAG
+        1.4.11. --border is a decorative divider and may be subtle;
+        --line-lit outlines a control and may not.
 
-     Worst measured ratios - dark: text 15.3, muted 8.3, faint 5.9,
-     accent 9.7, status 6.3, control border 3.3. Light: text 15.7,
-     muted 6.7, faint 5.3, accent 5.0, status 5.5, control border 3.1.
+     4. LAYERS ARE MEASURED TOO. Each surface separates from the one
+        behind it by a set luminance ratio, so cards, sub-panels, input
+        wells and selected chips read as distinct objects rather than one
+        flat sheet: card / page >= 1.2, sub-panel / card >= 1.12, input
+        well / card >= 1.08 with a >= 4.5 outline, dividers >= 1.6 on a
+        card, chart grid >= 1.25, selected chip / card >= 1.6.
+
+     Measured - dark: card/page 1.26, sub-panel 1.14, input 1.16,
+     divider 1.75, outline 5.3, selected chip 1.84; text 15.3, muted 8.5,
+     faint 6.2, accent 7.9, status chips 5.7, chart lines 7.0.
+     Light: card/page 1.25, sub-panel 1.15, input 1.11, divider 1.81,
+     outline 6.0, selected chip 1.69; text 19.1, muted 8.7, faint 6.1,
+     accent 7.9, status chips 5.1, chart lines 4.1.
      ================================================================== */
   :root {
     /* surfaces, back to front */
-    --bg:#0a100e; --panel:#101816; --panel-2:#0d1412; --input-bg:#070c0b;
+    --bg:#050609; --panel:#1D2030; --panel-2:#272A3C; --input-bg:#10121B;
     /* lines: border divides, line-lit outlines a control */
-    --border:#1e2b27; --line-lit:#53706a;
+    --border:#414662; --line-lit:#8A92B8;
     /* content, three levels */
-    --text:#e2efeb; --muted:#9db5ac; --faint:#7e9a90;
+    --text:#F8F9FD; --muted:#C4C8DC; --faint:#A6ABC4;
     /* interaction */
-    --accent:#45d3b4; --accent2:#33bd9d; --accent-dim:rgba(69,211,180,0.14); --glow:rgba(69,211,180,0.18);
+    --accent:#B4BEFF; --accent2:#D2D8FF; --accent-dim:rgba(180,190,255,.14); --glow:rgba(180,190,255,.18);
     /* state */
-    --green:#6bcf6b; --orange:#e8b33f; --red:#f2706f; --purple:#a78bfa;
+    --green:#6FD8A0; --orange:#F0C14E; --red:#FF9A72; --purple:#CDB0F8;
 
     --radius:10px; --radius-sm:6px;
     --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
     --sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
 
     /* accent washes */
-    --accent-ring:rgba(69,211,180,0.30);
-    --accent-ring-strong:rgba(69,211,180,0.46);
-    --accent-wash:rgba(69,211,180,0.22);
-    --accent-wash-2:rgba(69,211,180,0.10);
-    --accent-wash-hi:rgba(69,211,180,0.28);
-    --accent-wash-hi-2:rgba(69,211,180,0.14);
-    --glow-strong:rgba(69,211,180,0.28);
-    --logo-shadow-1:rgba(69,211,180,0.15);
-    --logo-shadow-2:rgba(69,211,180,0.25);
-    --tour-glow:rgba(69,211,180,0.35);
-    --shimmer:rgba(69,211,180,0.10);
-    --note-flash:rgba(69,211,180,0.26);
-    --on-accent:#04120d;
-    --logo-grad-end:#22a98a;
+    --accent-ring:rgba(180,190,255,.48);
+    --accent-ring-strong:rgba(180,190,255,.66);
+    --accent-wash:rgba(180,190,255,.26);
+    --accent-wash-2:rgba(180,190,255,.12);
+    --accent-wash-hi:rgba(180,190,255,.34);
+    --accent-wash-hi-2:rgba(180,190,255,.18);
+    --glow-strong:rgba(180,190,255,.28);
+    --logo-shadow-1:rgba(165,180,252,.15);
+    --logo-shadow-2:rgba(165,180,252,.25);
+    --tour-glow:rgba(180,190,255,.50);
+    --shimmer:rgba(180,190,255,.10);
+    --note-flash:rgba(232,184,58,.28);
+    --on-accent:#14153A;
+    --logo-grad-end:#8E9AFF;
 
     /* status tints - a verdict chip is tinted with its OWN hue, never the accent */
-    --ok-wash:rgba(107,207,107,0.13);     --ok-edge:rgba(107,207,107,0.34);
-    --warn-wash:rgba(232,179,63,0.13);    --warn-edge:rgba(232,179,63,0.34);
-    --danger-wash:rgba(242,112,111,0.13); --danger-edge:rgba(242,112,111,0.36);
+    --ok-wash:rgba(111,216,160,.16);     --ok-edge:rgba(111,216,160,.42);
+    --warn-wash:rgba(240,193,78,.16);    --warn-edge:rgba(240,193,78,.42);
+    --danger-wash:rgba(255,154,114,.16); --danger-edge:rgba(255,154,114,.44);
 
     /* translucent chrome + page wash */
-    --header-bg:rgba(16,24,22,0.92);
-    --statusbar-bg:rgba(13,20,18,0.94);
-    --tabbar-bg:rgba(16,24,22,0.94);
-    --tooltip-bg:rgba(16,24,22,0.97);
-    --page-grad-1:rgba(69,211,180,0.05);
-    --page-grad-2:rgba(69,211,180,0.035);
+    --header-bg:rgba(29,32,48,.96);
+    --statusbar-bg:rgba(29,32,48,.97);
+    --tabbar-bg:transparent;
+    --tooltip-bg:rgba(39,42,60,.98);
+    --page-grad-1:transparent;
+    --page-grad-2:transparent;
 
     /* chart surface, read by the plot engine */
-    --chart-fg:#9db5ac; --chart-edge:#293934; --chart-guide:#5f7c73; --chart-halo:#101816;
+    --chart-fg:#C2C6DA; --chart-edge:#414662; --chart-guide:#8A92B8; --chart-halo:#1D2030;
     color-scheme:dark;
   }
 
   :root[data-theme="light"] {
-    --bg:#f4f8f7; --panel:#ffffff; --panel-2:#eaf2ef; --input-bg:#ffffff;
-    --border:#dbe6e2; --line-lit:#768e85;
-    --text:#0e1a17; --muted:#43584f; --faint:#516860;
-    --accent:#0b7460; --accent2:#085c4c; --accent-dim:rgba(11,116,96,0.10); --glow:rgba(11,116,96,0.14);
-    --green:#166b32; --orange:#8a5a00; --red:#b3253b; --purple:#5f3a6b;
+    --bg:#E4E6EE; --panel:#FFFFFF; --panel-2:#EDEFF5; --input-bg:#F2F3F8;
+    --border:#BCC0CF; --line-lit:#5C6180;
+    --text:#0D0F1C; --muted:#383C52; --faint:#4F5369;
+    --accent:#3328B8; --accent2:#2A2290; --accent-dim:rgba(51,40,184,.10); --glow:rgba(51,40,184,.14);
+    --green:#08704F; --orange:#7F5600; --red:#A8350A; --purple:#6E36A6;
 
-    --accent-ring:rgba(11,116,96,0.32);
-    --accent-ring-strong:rgba(11,116,96,0.52);
-    --accent-wash:rgba(11,116,96,0.14);
-    --accent-wash-2:rgba(11,116,96,0.06);
-    --accent-wash-hi:rgba(11,116,96,0.20);
-    --accent-wash-hi-2:rgba(11,116,96,0.10);
-    --glow-strong:rgba(11,116,96,0.20);
-    --logo-shadow-1:rgba(11,116,96,0.18);
-    --logo-shadow-2:rgba(11,116,96,0.22);
-    --tour-glow:rgba(11,116,96,0.28);
-    --shimmer:rgba(11,116,96,0.08);
-    --note-flash:rgba(11,116,96,0.22);
-    --on-accent:#ffffff;
-    --logo-grad-end:#085c4c;
+    --accent-ring:rgba(51,40,184,.42);
+    --accent-ring-strong:rgba(51,40,184,.60);
+    --accent-wash:rgba(51,40,184,.28);
+    --accent-wash-2:rgba(51,40,184,.07);
+    --accent-wash-hi:rgba(51,40,184,.34);
+    --accent-wash-hi-2:rgba(51,40,184,.11);
+    --glow-strong:rgba(51,40,184,.22);
+    --logo-shadow-1:rgba(67,56,202,.18);
+    --logo-shadow-2:rgba(67,56,202,.22);
+    --tour-glow:rgba(51,40,184,.36);
+    --shimmer:rgba(51,40,184,.07);
+    --note-flash:rgba(224,168,0,.22);
+    --on-accent:#FFFFFF;
+    --logo-grad-end:#2E2696;
 
-    --ok-wash:rgba(22,107,50,0.10);      --ok-edge:rgba(22,107,50,0.32);
-    --warn-wash:rgba(138,90,0,0.10);     --warn-edge:rgba(138,90,0,0.32);
-    --danger-wash:rgba(179,37,59,0.09);  --danger-edge:rgba(179,37,59,0.32);
+    --ok-wash:rgba(8,112,79,.12);      --ok-edge:rgba(8,112,79,.38);
+    --warn-wash:rgba(214,160,0,.18);     --warn-edge:rgba(127,86,0,.38);
+    --danger-wash:rgba(168,53,10,.11);  --danger-edge:rgba(168,53,10,.38);
 
-    --header-bg:rgba(255,255,255,0.92);
-    --statusbar-bg:rgba(234,242,239,0.94);
-    --tabbar-bg:rgba(255,255,255,0.94);
-    --tooltip-bg:rgba(255,255,255,0.97);
-    --page-grad-1:rgba(11,116,96,0.045);
-    --page-grad-2:rgba(11,116,96,0.03);
+    --header-bg:rgba(255,255,255,.96);
+    --statusbar-bg:rgba(255,255,255,.97);
+    --tabbar-bg:transparent;
+    --tooltip-bg:rgba(255,255,255,.99);
+    --page-grad-1:transparent;
+    --page-grad-2:transparent;
 
-    --chart-fg:#43584f; --chart-edge:#bcd0ca; --chart-guide:#7d958c; --chart-halo:#ffffff;
+    --chart-fg:#383C52; --chart-edge:#BCC0CF; --chart-guide:#5C6180; --chart-halo:#FFFFFF;
     color-scheme:light;
   }
 
@@ -307,7 +316,7 @@
   .expand-btn:hover { border-color:var(--accent); color:var(--accent); }
 
   .tour-overlay { position:fixed; inset:0; z-index:2000; pointer-events:none; }
-  .tour-dim { position:fixed; inset:0; background:rgba(3,8,7,0.68); transition:clip-path .25s ease; pointer-events:auto; }
+  .tour-dim { position:fixed; inset:0; background:rgba(6,6,12,0.68); transition:clip-path .25s ease; pointer-events:auto; }
   .tour-highlight { position:fixed; border:2px solid var(--accent); border-radius:8px; box-shadow:0 0 0 4px var(--accent-dim), 0 0 30px var(--tour-glow); transition:all .25s ease; pointer-events:none; z-index:2001; }
   .tour-card { position:fixed; z-index:2002; width:300px; max-height:calc(100vh - 32px); overflow-y:auto; background:var(--panel); border:1px solid var(--line-lit); border-radius:var(--radius); padding:16px; box-shadow:0 8px 40px rgba(0,0,0,0.5); backdrop-filter:blur(14px); pointer-events:auto; transition:top .25s ease, left .25s ease; }
   .tour-step-label { font-family:var(--mono); font-size:9.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); margin-bottom:6px; }

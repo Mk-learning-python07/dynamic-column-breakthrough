@@ -214,6 +214,50 @@ function openSectionByTitle_forField(el) {
 function toggleSection(hdr) {}
 
 /**
+ * Shows or hides the "inputs changed" banner and dims the result tiles.
+ *
+ * Inputs:
+ *   on : boolean - true when the displayed results no longer match the inputs
+ * Outputs:
+ *   void - sets window.v5Stale, toggles #v5StaleBanner and #v5Tiles.stale
+ */
+function v5SetStale(on) {
+  on = !!on;
+  window.v5Stale = on;
+  const tiles = document.getElementById("v5Tiles");
+  if (!tiles) return;
+  let b = document.getElementById("v5StaleBanner");
+  if (on && !b) {
+    b = document.createElement("div");
+    b.id = "v5StaleBanner";
+    b.setAttribute("role", "status");
+    b.textContent = "Inputs changed since this run - Run again to update the results";
+    tiles.parentNode.insertBefore(b, tiles);
+  }
+  if (b) b.hidden = !on;
+  tiles.classList.toggle("stale", on);
+}
+
+/**
+ * Marks the results stale after an input edit, if results are on screen.
+ *
+ * Inputs:
+ *   e : Event - input, change or click event
+ * Outputs:
+ *   void - calls v5SetStale(true) for edits inside the inputs page
+ */
+function v5StaleWatch(e) {
+  if (typeof simData === "undefined" || !simData || window.v5Stale) return;
+  const t = e.target;
+  if (!t || !t.closest || !t.closest("#v5Inputs")) return;
+  if (e.type === "click") {
+    const tab = t.closest(".mtc-tab");
+    if (!tab || tab.classList.contains("active")) return;
+  } else if (!t.closest("input, select, textarea")) return;
+  v5SetStale(true);
+}
+
+/**
  * Wraps renderResults so a finished run lands on the results page.
  *
  * Inputs:
@@ -226,6 +270,7 @@ function v5HookResults() {
   const orig = renderResults;
   const wrapped = function (result) {
     const out = orig.apply(this, arguments);
+    v5SetStale(false);
     try { v5Tiles(result); } catch (e) { console.warn("tiles", e); }
     V5.ran = true;
     V5_STEPS.forEach((_, i) => V5.done.add(i));
@@ -262,10 +307,12 @@ function v5Init() {
   v5HookResults();
   v5Render();
   let t = null;
-  const refresh = () => { clearTimeout(t); t = setTimeout(() => { v5Summary(); v5Checks(); v5UnitSync(false); v5IsoPreview(); v5SliderSync(); v5MtcFields(); v5BedDerived(); v5Info(); }, 200); };
+  const refresh = () => { clearTimeout(t); t = setTimeout(() => { v5Summary(); v5Checks(); v5UnitSync(false); v5IsoPreview(); v5SliderSync(); v5MtcFields(); v5BedDerived(); v5DiamField(); v5Info(); v5AlsoUsed(); }, 200); };
   setTimeout(v5Checks, 600);
   document.addEventListener("input", refresh);
   document.addEventListener("change", refresh);
+  ["input", "change"].forEach(n => document.addEventListener(n, v5StaleWatch));
+  document.addEventListener("click", v5StaleWatch, true);
   document.addEventListener("click", e => { if (!e.target.closest(".menu")) v5Menu(false); });
   document.addEventListener("keydown", e => {
     if (e.altKey && V5.page === "inputs" && V5.view === "guided") {
@@ -287,25 +334,43 @@ function v5Init() {
   addEventListener("scroll", v5TourSync, { passive: true });
   v5HelpInit();
   try { v5UnitInit(); v5GasChips(); } catch (e) { console.warn("units/chips", e); }
-  try { v5Sliders(); v5TipInit(); v5Tips(); v5MtcFields(); v5BedDerived(); v5Info(); } catch (e) { console.warn("v5 widgets", e); }
+  try { v5Sliders(); v5TipInit(); v5Tips(); v5MtcFields(); v5BedDerived(); v5DiamField(); v5Info(); } catch (e) { console.warn("v5 widgets", e); }
   new MutationObserver(() => v5IsoPreview()).observe(document.documentElement, { attributes: true, attributeFilter: [ "data-theme" ] });
   const ver = document.getElementById("v5Ver");
   if (ver && typeof APP_VERSION !== "undefined") ver.textContent = APP_VERSION;
+  v5UiModeInit();
 }
 
+// Tour steps. adv: Advanced only; basic: Basic only; bb: the text Basic shows instead of b; run: needs a result.
 const V5_TOUR = [
   { sel: ".pageswitch", step: 0, t: "Two pages", b: "Inputs describe the case. Results fill in after a run, and the tick shows one is ready." },
+  { sel: ".uimode", t: "Basic or Advanced",
+    b: "Advanced shows every model input: diffusivity models, transport resistances, wall and heat-transfer coefficients, pressure drop, inlet condition, grid and checks.",
+    bb: "Basic shows the inputs a breakthrough needs. Everything else keeps its preset value, is still used, and is listed under \"Also used in this step\". Switch to Advanced at any time to see or change it." },
   { sel: ".stepbar", t: "Six input steps", b: "Click any step to jump. Guided shows one step at a time; All inputs puts every step on one page. Alt + arrow keys also move between steps. A round i next to a title opens its notes, and hovering a dotted label says what the symbol means." },
-  { sel: "#presetCard", step: 0, t: "Start from a preset", b: "A preset fills the mixing rule, both isotherms and heats of adsorption, and for some materials the adsorbent properties." },
-  { sel: "#mixCard", step: 1, t: "Mixing rule first", b: "It decides which isotherm models are allowed: competitive limits both components to SSL or DSL." },
+  { sel: "#presetCard", step: 0, t: "Start from a preset",
+    b: "A preset loads a published material: the mixing rule, both isotherms and heats of adsorption, and the bed and heat-transfer values where the paper gives them. A yellow line says which values are 13X defaults instead; the i note cites the source." },
+  { sel: "#gasCard", step: 0, t: "Gas pair", b: "Component 1 is the strongly adsorbed gas. Changing a gas keeps the preset's isotherm parameters, so enter the new gas's isotherm in step 2; Checks warns until you do." },
+  { sel: "#mixCard", step: 1, adv: true, t: "Mixing rule first", b: "It decides which isotherm models are allowed: competitive limits both components to SSL or DSL." },
   { sel: "#comp1Card", step: 1, t: "One card per component", b: "Model, basis, parameters and heat of adsorption. Parameter names and units follow the model and basis." },
-  { sel: "#isoPrevCard", step: 1, t: "Isotherm preview", b: "Both pure-component isotherms at the feed temperature (solid) and a hotter one (dashed), drawn like the results charts. Zoom, save a PNG or export the curves as CSV from its toolbar." },
-  { sel: "#flowCard", step: 2, t: "Flow in your units", b: "Pick the unit your flow controller reads. The line underneath converts it and shows the interstitial velocity." },
-  { sel: "#rcCard", step: 3, t: "Reality check", b: "Your heat-transfer coefficients against published correlations. Large differences are common; treat them as a prompt to check." },
-  { sel: "#ldfCard", step: 4, t: "Mass-transfer model", b: "Choose the rate-limiting resistance. The preview below gives the equilibrium loadings and rate constants at the feed." },
-  { sel: "#trunCard", step: 5, t: "Run setup", b: "Name the case, then set t_run with the slider or the box; the shaded band is 4 to 6 times the equilibrium breakthrough time, which covers the thermal front. Set the grid the same way. Next on this step runs; Ctrl + Enter runs from anywhere." },
+  { sel: "#isoPrevCard", step: 1, t: "Isotherm preview", b: "Both pure-component isotherms at the feed temperature (solid) and a hotter one (dashed), with the mixture loadings at the feed below. Zoom, save a PNG or export the curves as CSV from its toolbar." },
+  { sel: "#flowCard", step: 2, t: "Flow in your units",
+    b: "Pick the unit your flow controller reads; the line underneath converts it and shows the interstitial velocity. Inlet holds: Velocity (Haghpanah 2013) or Molar flow (a mass-flow controller); they differ when the pressure drop is large.",
+    bb: "Pick the unit your flow controller reads. The line underneath converts it and shows the interstitial velocity." },
+  { sel: "#thermalCard", step: 3, t: "Thermal mode", b: "How the column exchanges heat: non-isothermal (bed, wall and ambient), insulated, ideal adiabatic or isothermal. The heat capacities and wall values come from the preset.", bb: "Basic starts isothermal, which needs no heat-transfer data; ideal adiabatic is the hot limit (no heat leaves the bed). A real column lies between the two." },
+  { sel: "#rcCard", step: 3, adv: true, t: "Reality check", b: "Your heat-transfer coefficients against published correlations. Large differences are common; treat them as a prompt to check." },
+  { sel: "#ldfCard", step: 4, t: "Mass-transfer rate",
+    b: "Choose the rate-limiting resistance (film, macropore, micropore, combined) or a constant k fitted to a breakthrough. The preview gives the equilibrium loadings and rate constants at the feed.",
+    bb: "Macropore computes k from the particle; Constant k takes a value fitted to a measured breakthrough, the same for both gases if you tick it. The preview gives the rate constants at the feed." },
+  { sel: ".v5-step[data-step=\"4\"] .v5-also", step: 4, basic: true, t: "Also used", b: "Each step lists the values Basic does not show but the run still uses, with Change in Advanced to edit them." },
+  { sel: "#trunCard", step: 5, t: "Run length",
+    b: "Set t_run with the slider or the box (the shaded band is the suggested range for this mode), or tick Automatic run length. Next on this step runs; Ctrl + Enter runs from anywhere.",
+    bb: "Name the case and run. The run length is automatic: the run continues until the outlet reaches the feed (adsorption) or the bed is clean (desorption) and the temperatures settle. Ctrl + Enter runs from anywhere." },
+  { sel: "#v5ChecksCard", t: "Checks", b: "Inputs to fix, warnings and the run length, live. Click a line to jump to the input it is about." },
   { sel: "#caseCard", t: "Case summary", b: "The key inputs at a glance, and Back / Next through the steps." },
-  { sel: ".tab-bar", page: "results", t: "Results", b: "Charts, mass balance, experimental validation, computed parameters, raw data, saved cases and logs." },
+  { sel: "#v5Tiles", page: "results", run: true, t: "Results at a glance", b: "Breakthrough (or bed clearing) time, the amount captured per gram by breakthrough, the loadings against the isotherm at feed conditions, the temperature extreme, and the solver checks. They check the numerical solution, not whether the inputs describe your material." },
+  { sel: "#chartXAxisToggle", page: "results", run: true, t: "Reading the charts", b: "Time or dimensionless time on the x-axis. Front shows the window where the outlet and temperatures change; Full run shows the whole run." },
+  { sel: ".tab-bar", page: "results", t: "Result tabs", b: "Charts, mass balance, experimental validation, computed parameters, raw data, saved cases and logs." },
   { sel: "#caseBtn", t: "Case menu", b: "Load, save and export a case, or open the case library." },
   { sel: "#v5HowBtn", t: "How to", b: "Opens the full guide on its own page, over whatever you are working on: what the tool does, a quick start, reading the charts and the validation file format. Replay this tour with the Tour button next to it." }
 ];
@@ -359,11 +424,29 @@ function endTour() {
  */
 function v5TourGo(d) {
   if (v5TI < 0) return;
-  const n = v5TI + d;
+  let n = v5TI + d;
+  while (n >= 0 && n < V5_TOUR.length && v5TourHidden(V5_TOUR[n])) n += d;
   if (n < 0) return;
   if (n >= V5_TOUR.length) return endTour();
   v5TI = n;
   v5TourShow();
+}
+
+/**
+ * True when a tour step points at something Basic mode hides.
+ *
+ * Inputs:
+ *   s : object - V5_TOUR entry
+ * Outputs:
+ *   boolean
+ */
+function v5TourHidden(s) {
+  const basic = document.body.classList.contains("ui-basic");
+  if ((s.adv && basic) || (s.basic && !basic)) return true;
+  if (s.run && (typeof simData === "undefined" || !simData)) return true;
+  const el = document.querySelector(s.sel);
+  if (!el) return true;
+  return basic && !!el.closest("[data-adv]");
 }
 
 /**
@@ -383,8 +466,11 @@ function v5TourShow() {
   }
   const el = document.querySelector(s.sel);
   if (el) el.scrollIntoView({ block: "center" });
-  const body = escapeHtml(s.b).replace(/t_run/g, "t<sub>run</sub>");
-  document.getElementById("v5TourPop").innerHTML = `<div class="tp-h"><span>${v5TI + 1} / ${V5_TOUR.length}</span><button type="button" class="btn ghostb" onclick="endTour()" aria-label="End tour">✕</button></div><h3 id="v5TourT">${s.t}</h3><p>${body}</p><div class="tp-f"><button type="button" class="btn" onclick="v5TourGo(-1)"${v5TI ? "" : " disabled"}>Back</button><button type="button" class="btn primary" onclick="v5TourGo(1)">${v5TI === V5_TOUR.length - 1 ? "Finish" : "Next"}</button></div>`;
+  const txt = document.body.classList.contains("ui-basic") && s.bb ? s.bb : s.b;
+  const body = escapeHtml(txt).replace(/t_run/g, "t<sub>run</sub>");
+  const shown = V5_TOUR.filter(x => !v5TourHidden(x)), pos = shown.indexOf(s) + 1;
+  const last = pos === shown.length, first = pos === 1;
+  document.getElementById("v5TourPop").innerHTML = `<div class="tp-h"><span>${pos} / ${shown.length}</span><button type="button" class="btn ghostb" onclick="endTour()" aria-label="End tour">✕</button></div><h3 id="v5TourT">${s.t}</h3><p>${body}</p><div class="tp-f"><button type="button" class="btn" onclick="v5TourGo(-1)"${first ? " disabled" : ""}>Back</button><button type="button" class="btn primary" onclick="v5TourGo(1)">${last ? "Finish" : "Next"}</button></div>`;
   requestAnimationFrame(v5TourSync);
 }
 
@@ -495,7 +581,8 @@ function v5Checks() {
     isothermProblems().concat(mtcProblems()).forEach(p => bad.push(p));
     advisoryProblems().forEach(p => warn.push(p));
     const tr = document.getElementById("t_run"), bc = tr ? tr.style.borderColor : "";
-    if (/red|orange/.test(bc)) warn.push([ "t_run", /red/.test(bc) ? "t_run is too short for the front to arrive" : "t_run is outside the suggested 4–6× range" ]);
+    const autoT = typeof autoRunActive === "function" && autoRunActive();   // t_run is not used when automatic
+    if (!autoT && /red|orange/.test(bc)) { const B = trunBand(); warn.push([ "t_run", /red/.test(bc) ? "t_run is too short for the front to arrive" : `t_run is outside the suggested ${B.lo}–${B.hi}× range` ]); }
   } catch (e) { return; }
   V5_FLAGS.steps = V5_STEPS.map(() => ({ err: [], warn: [] }));
   V5_FLAGS.run = { err: [], warn: [] };
@@ -583,6 +670,11 @@ function v5FocusFlag(i) {
   if (i >= 0) { v5Go("inputs"); v5GoStep(i); }
   const hit = f.err[0] || f.warn[0];
   const el = hit && (document.getElementById(hit.id + "__u") || document.getElementById(hit.id));
+  // a flagged input that Basic hides: show it (Advanced) rather than scroll to nothing
+  if (el && el.closest("[data-adv]") && document.body.classList.contains("ui-basic")) {
+    setUiMode("advanced", true);
+    if (typeof showToast === "function") showToast("Switched to Advanced to show the input this message is about.");
+  }
   if (el) setTimeout(() => { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.focus({ preventScroll: true }); }, 60);
 }
 
@@ -636,6 +728,35 @@ function v5Clamp(root) {
  * Outputs:
  *   tc : number - crossing time [s], NaN if never reached
  */
+/**
+ * Component 1 taken up by the adsorbent from t = 0 to tEnd, per kg (= mmol/g): feed in minus the
+ * outlet integral minus the gas held in the bed voids (full bed at feed gas, an upper bound that
+ * is a fraction of a percent for a strong adsorbent).
+ *
+ * Inputs:
+ *   res  : object - {out, meta}
+ *   tEnd : number - end time [s], e.g. t5
+ * Outputs:
+ *   q : number - mol/kg (NaN if not computable)
+ */
+function v5DynCapacity(res, tEnd) {
+  const m = res && res.meta, o = res && res.out;
+  if (!m || !o || !m.mb1 || !(m.mass_ads > 0) || !(m.flowConst > 0) || !isFinite(tEnd) || !o.vout || !o.Pout || !o.Tout) return NaN;
+  const T = o.time, tLast = T[T.length - 1];
+  if (!(tLast > 0)) return NaN;
+  const fin = m.mb1.n_in / tLast;
+  const f = i => m.flowConst * o.vout[i] * o.y1out[i] * (o.Pout[i] / m.P0) / ((o.Tout[i] + 273.15) / m.T0_K);
+  let integ = 0;
+  for (let i = 1; i < T.length && T[i - 1] < tEnd; i++) {
+    const t1 = Math.min(T[i], tEnd), dt = T[i] - T[i - 1];
+    const f1 = dt > 0 ? f(i - 1) + (f(i) - f(i - 1)) * (t1 - T[i - 1]) / dt : f(i);
+    integ += 0.5 * (f(i - 1) + f1) * (t1 - T[i - 1]);
+  }
+  const inp = m.inputs || {}, eps = parseFloat(inp.epsilon), ep = parseFloat(inp.epsilon_p);
+  const hold = m.flowConst * (m.Lv0 || 0) * m.y_Feed * (1 + (eps > 0 && ep >= 0 ? (1 - eps) * ep / eps : 0));
+  return (fin * tEnd - integ - hold) / m.mass_ads;
+}
+
 function v5Cross(t, y, lvl, up) {
   for (let i = 1; i < y.length; i++) {
     const a = y[i - 1], b = y[i];
@@ -666,25 +787,38 @@ function v5Tiles(res) {
   const bt = `<div class="v5tile" onclick="v5Tab('charts')"><div class="th">${ads ? "Breakthrough" : "Bed clearing"}</div>
     <div class="big">${isFinite(t5) ? Math.round(t5) : "–"}<small> s</small></div>
     <div class="sub">${ads ? "outlet reaches 5 % of \\(y_{feed}\\)" : "outlet falls to 5 % of \\(y_{feed}\\)"}</div>
-    <dl><dt>\\(t_{50}\\)</dt><dd>${s(t50)}</dd><dt>front width</dt><dd>${isFinite(t5) && isFinite(t50) ? Math.round(Math.abs(t50 - t5)) + " s" : "–"}</dd><dt>\\(t_{bt}\\), equilibrium</dt><dd>${Math.round(m.bt1)} s</dd></dl></div>`;
+    <dl>${ads && isFinite(t5) && isFinite(v5DynCapacity(res, t5)) ? `<dt title="${m.gas1 || "Component 1"} taken up by the adsorbent before the outlet reaches 5 % of the feed, per gram; the share of the equilibrium loading at the feed is in brackets">captured by \\(t_5\\)</dt><dd>${v5DynCapacity(res, t5).toPrecision(3)} mmol/g${m.q1e > 0 ? ` (${Math.round(100 * v5DynCapacity(res, t5) / m.q1e)} %)` : ""}</dd>` : ""}<dt>\\(t_{50}\\)</dt><dd>${s(t50)}</dd><dt>front width</dt><dd>${isFinite(t5) && isFinite(t50) ? Math.round(Math.abs(t50 - t5)) + " s" : "–"}</dd><dt>\\(t_{bt}\\), equilibrium</dt><dd>${Math.round(m.bt1)} s</dd></dl></div>`;
+  // Loadings are judged at feed conditions (feed y, P, T). Desorption: component 1 is
+  // judged by how much left the bed against its initial (feed) loading; component 2 by its
+  // final loading against pure gas 2 at feed P and T.
   const load = (i, mb, qs, qe, q0) => {
     if (!mb) return "";
-    const flux = "q1_eq_end_actualT" in mb;
-    let dev, reached, target;
-    if (flux) {
-      const sw = qe - qs, swA = mb.q1_eq_end_actualT - qs;
-      dev = Math.min(Math.abs(mb.q_bt - sw) * 100 / Math.max(Math.abs(sw), 1e-12), Math.abs(mb.q_bt - swA) * 100 / Math.max(Math.abs(swA), 1e-12));
-      reached = (q0 != null && isFinite(q0) ? q0 : qs) + mb.q_bt; target = qe;
+    const flux = "q1_eq_end_actualT" in mb, g = i === 1 ? m.gas1 : m.gas2;
+    // Adsorbed phase only (q_solid); q_bt also counts the gas held in the voids, which the isotherm does not.
+    const dq = isFinite(mb.q_solid) ? mb.q_solid : mb.q_bt;
+    let dev, reached, target, title = `${g} loading`, sub = "% from equilibrium", lab = "at feed";
+    if (flux && !ads) {
+      const sw = qs - qe;
+      reached = -dq; target = qs;
+      dev = Math.abs(reached - sw) * 100 / Math.max(Math.abs(sw), 1e-12);
+      title = `${g} removed`; sub = "% from the initial loading"; lab = "at feed (initial loading)";
+    } else if (flux) {
+      const sw = qe - qs;
+      dev = Math.abs(dq - sw) * 100 / Math.max(Math.abs(sw), 1e-12);
+      reached = (q0 != null && isFinite(q0) ? q0 : qs) + dq; target = qe;
     } else {
-      dev = Math.min(mb.err_pct, mb.err_pct_actualT != null ? mb.err_pct_actualT : Infinity);
-      reached = mb.q_breakthrough; target = mb.q_eq_target;
+      dev = mb.err_pct; reached = mb.q_breakthrough; target = mb.q_eq_target;
+      if (!ads) lab = `at feed P and T, pure ${m.gas2}`;
     }
-    const g = i === 1 ? m.gas1 : m.gas2;
-    const c = mb.trace ? chip("note", "trace, not assessed") : dev < 5 ? chip("ok", "at equilibrium") : dev < 20 ? chip("warn", "approaching") : chip("err", "well short");
-    return `<div class="v5tile" onclick="v5Tab('results')"><div class="th"><span class="sw c${i}"></span>${g} loading ${c}</div>
+    // Above the feed-condition value: the bed ended cooler than the feed (wall or ambient below feed T).
+    const over = isFinite(reached) && isFinite(target) && Math.abs(reached) > Math.abs(target);
+    const c = mb.trace ? chip("note", "trace, not assessed") : dev < 5 ? chip("ok", ads ? "at equilibrium" : "bed clean")
+      : over ? chip("warn", "above feed equilibrium") : dev < 20 ? chip("warn", "approaching") : chip("err", "well short");
+    const c2 = !ads && i === 2 && !mb.trace ? (dev < 5 ? chip("ok", "at equilibrium") : c) : c;
+    return `<div class="v5tile" onclick="v5Tab('results')"><div class="th"><span class="sw c${i}"></span>${title} ${c2}</div>
       <div class="big">${isFinite(reached) ? reached.toPrecision(3) : "–"}<small> mol/kg</small></div>
-      <div class="sub">${mb.trace ? "" : dev.toFixed(1) + " % from equilibrium"}</div>
-      <dl><dt>\\(q_${i}^{*}\\) at feed</dt><dd>${isFinite(target) ? target.toPrecision(3) : "–"} mol/kg</dd></dl></div>`;
+      <div class="sub">${mb.trace ? "" : dev.toFixed(1) + " " + sub}</div>
+      <dl><dt>\\(q_${i}^{*}\\) ${lab}</dt><dd>${isFinite(target) ? target.toPrecision(3) : "–"} mol/kg</dd></dl></div>`;
   };
   const Tser = [ [ "25 %", o.T25 ], [ "50 %", o.T50 ], [ "75 %", o.T75 ] ].filter(x => x[1] && x[1].length);
   let ext = ads ? -Infinity : Infinity, where = "", when = NaN;
@@ -692,16 +826,25 @@ function v5Tiles(res) {
     if (ads ? v > ext : v < ext) { ext = v; where = lab; when = t[k]; }
   }));
   const Tf = m.T0_K - 273.15;
-  const temp = `<div class="v5tile" onclick="v5Tab('charts')"><div class="th">${ads ? "Peak" : "Lowest"} bed temperature</div>
+  const temp = m.thermalMode === "isothermal"
+    ? `<div class="v5tile" onclick="v5Tab('charts')"><div class="th">Bed temperature</div>
+    <div class="big">${isFinite(Tf) ? Tf.toFixed(1) : "–"}<small> °C</small></div>
+    <div class="sub">Isothermal run: the bed is held at the feed temperature, so the heat of adsorption does not act.</div>
+    <div class="sub">For the heat effect, run Ideal adiabatic or Non-isothermal.</div></div>`
+    : `<div class="v5tile" onclick="v5Tab('charts')"><div class="th">${ads ? "Peak" : "Lowest"} bed temperature</div>
     <div class="big">${isFinite(ext) ? ext.toFixed(1) : "–"}<small> °C</small></div>
     <div class="sub">${isFinite(ext) ? (ext - Tf >= 0 ? "+" : "") + (ext - Tf).toFixed(1) + " °C from feed, at " + where + " of the bed" : ""}</div>
     <dl><dt>when</dt><dd>${isFinite(when) ? Math.round(when) + " s" : "–"}</dd><dt>final bed</dt><dd>${m.mb1 && isFinite(m.mb1.T_bed_final_C) ? m.mb1.T_bed_final_C.toFixed(1) + " °C" : "–"}</dd></dl></div>`;
   const cl = mb => mb ? (typeof mbClosurePct === "function" ? mbClosurePct(mb) : mb.err_pct) : NaN;
   const clChip = p => !isFinite(p) ? chip("note", "n/a") : p < 5 ? chip("ok", p.toFixed(2) + " %") : p < 10 ? chip("warn", p.toFixed(2) + " %") : chip("err", p.toFixed(2) + " %");
-  const ic = m.iastCheck, icP = ic && isFinite(ic.q1_iast) && ic.q1_iast ? 100 * Math.abs(ic.q1_dynamic - ic.q1_iast) / Math.abs(ic.q1_iast) : NaN;
-  const trust = `<div class="v5trust"><span class="lab">Can I trust this run?</span>
-    <span>Mole conservation ${m.gas1} ${clChip(cl(m.mb1))}</span><span>${m.gas2} ${clChip(cl(m.mb2))}</span>
-    ${isFinite(icP) ? `<span>Outlet cell vs mixture equilibrium ${icP < 2 ? chip("ok", icP.toFixed(2) + " %") : chip("warn", icP.toFixed(2) + " %")}</span>` : ""}</div>`;
+  // Outlet-cell loading vs the mixture isotherm, on the scale of the feed loading: a cleaned bed has
+  // q1* near 0, where a relative difference of two tiny numbers reads as a large error.
+  const icRef = ic => Math.max(Math.abs(ic.q1_iast), Math.abs(m.q1_eq_start || 0), Math.abs(m.q1_eq_end || 0));
+  const ic = m.iastCheck, icP = ic && isFinite(ic.q1_iast) && icRef(ic) > 0 ? 100 * Math.abs(ic.q1_dynamic - ic.q1_iast) / icRef(ic) : NaN;
+  const trust = `<div class="v5trust"><span class="lab" title="These check the numerical solution of the model. Whether the model matches a real column depends on the isotherm, mass-transfer and heat-transfer inputs.">Solver checks</span>
+    <span>Mole balance error ${m.gas1} ${clChip(cl(m.mb1))}</span><span>${m.gas2} ${clChip(cl(m.mb2))}</span>
+    ${isFinite(icP) ? `<span>Outlet cell vs mixture equilibrium ${icP < 2 ? chip("ok", icP.toFixed(2) + " %") : chip("warn", icP.toFixed(2) + " %")}</span>` : ""}
+    <span class="v5trust-note">A model prediction from these inputs: check it against measured breakthrough data before using it for design.</span></div>`;
   host.innerHTML = `<div class="v5tiles">${bt}${load(1, m.mb1, m.q1_eq_start, m.q1_eq_end, m.q1_init)}${load(2, m.mb2, m.q2_eq_start, m.q2_eq_end, m.q2_init)}${temp}</div>${trust}`;
   if (typeof renderMath === "function") renderMath(host);
 }
@@ -746,22 +889,26 @@ function v5ChecksPanel() {
   rows.push([ "Inputs", errs.length ? chip("err", errs.length + " to fix") : chip("ok", "valid"), errs.length ? `v5FocusFlag(${errs[0]})` : "" ]);
   rows.push([ "Warnings", warns.length ? chip("warn", String(warns.length)) : chip("ok", "none"), warns.length ? `v5FocusFlag(${warns[0]})` : "" ]);
   const mix = typeof isothermMode !== "undefined" && isothermMode === "IAST";
-  rows.push([ "Mixing rule", mix ? chip("ok", "IAST") : chip("note", "extended Langmuir"), "v5GoStep(1)" ]);
+  rows.push([ "Mixing rule", mix ? chip("ok", "IAST") : chip("note", "extended Langmuir"), "v5GoStep(1)", true ]);
   const sug = document.getElementById("trunSuggestion")?.textContent || "";
   const bt = +((sug.match(/=\s*(\d+)\s*s\./) || [])[1]), tr = +document.getElementById("t_run")?.value;
   const bc = document.getElementById("t_run")?.style.borderColor || "";
-  if (isFinite(bt) && bt > 0 && isFinite(tr)) {
+  if (typeof autoRunActive === "function" && autoRunActive()) {
+    rows.push([ "Run length", chip("ok", "automatic"), "v5GoStep(5)" ]);
+  } else if (isFinite(bt) && bt > 0 && isFinite(tr)) {
     const x = (tr / bt).toFixed(1) + "× \\(t_{bt}\\)";
     rows.push([ "Run length", /red|orange/.test(bc) ? chip("warn", x) : chip("ok", x), "v5GoStep(5)" ]);
   }
-  const th = window.v5Therm;
-  if (th && [ th.hin, th.kz, th.hout ].every(isFinite)) {
-    const w = Math.max(th.hin, th.kz, th.hout);
-    rows.push([ "Heat transfer vs correlations", w < 30 ? chip("ok", "within 30 %") : chip("note", "up to " + w.toFixed(0) + " % off"), "v5GoStep(3)" ]);
+  const th = window.v5Therm, tmode = document.getElementById("thermalMode")?.value || "nonisothermal";
+  if (tmode !== "nonisothermal")
+    rows.push([ "Thermal mode", chip("note", { insulated: "insulated column", adiabatic: "ideal adiabatic", isothermal: "isothermal" }[tmode]), "v5GoStep(3)" ]);
+  if (tmode !== "adiabatic" && tmode !== "isothermal" && th && [ th.hin, th.kz, th.hout ].every(isFinite)) {
+    const w = tmode === "insulated" ? Math.max(th.hin, th.kz) : Math.max(th.hin, th.kz, th.hout);
+    rows.push([ "Heat transfer vs correlations", w < 30 ? chip("ok", "within 30 %") : chip("note", "up to " + w.toFixed(0) + " % off"), "v5GoStep(3)", true ]);
   }
   const ex = typeof expData !== "undefined" && expData;
   rows.push([ "Validation data", ex ? chip("ok", ((ex.t || ex.time || []).length || "") + " rows") : chip("note", "none"), "v5Tab('expvalidation')" ]);
-  el.innerHTML = rows.map(([ l, c, a ]) => `<button type="button" ${a ? `onclick="${a}"` : "disabled"}><span>${l}</span>${c}</button>`).join("");
+  el.innerHTML = rows.map(([ l, c, a, adv ]) => `<button type="button"${adv ? " data-adv" : ""} ${a ? `onclick="${a}"` : "disabled"}><span>${l}</span>${c}</button>`).join("");
   if (typeof renderMath === "function") renderMath(el);
 }
 
@@ -836,7 +983,7 @@ function v5UnitInit() {
     });
   });
   v5UnitSync(true);
-  setInterval(() => { v5UnitSync(false); v5GasChips(); }, 500);
+  setInterval(() => { v5UnitSync(false); v5GasChips(); v5DiamSync(false); }, 500);
 }
 
 /**
@@ -945,7 +1092,7 @@ function v5IsoPreview() {
 
 const V5_DESC = {
   simMode: "Adsorption fills a clean bed; desorption purges a saturated one",
-  presetSel: "Loads a validated material: isotherms, heats of adsorption and adsorbent properties",
+  presetSel: "Loads published material data: isotherms, heats of adsorption and, where the paper gives them, adsorbent properties",
   modelSel1: "Pure-component isotherm model of Component 1", modelSel2: "Pure-component isotherm model of Component 2",
   basisKind1: "Whether the affinity constants are written on pressure or concentration", basisKind2: "Whether the affinity constants are written on pressure or concentration",
   basisUnit1: "Units the affinity constants are written in", basisUnit2: "Units the affinity constants are written in",
@@ -963,7 +1110,7 @@ const V5_DESC = {
   h_in: "Heat-transfer coefficient, bed to inner wall", h_out: "Heat-transfer coefficient, outer wall to ambient", T_ambient: "Ambient temperature around the column",
   rho_w: "Column wall density", Cp_w: "Column wall heat capacity", k_w: "Column wall thermal conductivity",
   k_gas: "Gas thermal conductivity", Kz0_ratio: "Static (no-flow) bed conductivity ratio", v_air: "External air velocity past the column",
-  DL_custom: "Custom axial dispersion coefficient", kLDF1: "Fitted LDF rate constant, Component 1", kLDF2: "Fitted LDF rate constant, Component 2",
+  DL_custom: "Custom axial dispersion coefficient", Dm_custom: "Constant molecular diffusivity", kLDF1: "Fitted LDF rate constant, Component 1", kLDF2: "Fitted LDF rate constant, Component 2",
   r_pore: "Mean macropore radius, for Knudsen diffusion", Rc: "Crystal (micropore) radius", Dc1: "Micropore diffusivity of Component 1", Dc2: "Micropore diffusivity of Component 2",
   reportName: "Name used for the report and the saved case", t_run: "Simulated run time", N_grid: "Finite-volume cells along the bed",
   isoDT: "Temperature offset of the dashed preview curves above T_feed"
@@ -1199,13 +1346,13 @@ function v5SliderSync() {
     const ok = isFinite(bt) && bt > 0;
     tr.disabled = !ok;
     if (ok) {
-      const lo = Math.max(1, Math.round(bt)), hi = Math.round(10 * bt);
+      const B = trunBand(), lo = Math.max(1, Math.round(bt)), hi = Math.round(B.max * bt);
       tr.min = lo; tr.max = hi; tr.step = Math.max(1, Math.round(bt / 50));
       const f = x => ((x * bt - lo) / (hi - lo) * 100).toFixed(1) + "%";
-      tr.style.setProperty("--b0", f(4));
-      tr.style.setProperty("--b1", f(6));
+      tr.style.setProperty("--b0", f(B.lo));
+      tr.style.setProperty("--b1", f(B.hi));
       const sc = document.getElementById("t_run__scale"), v = gv("t_run");
-      if (sc) sc.innerHTML = `<span>1×</span><span class="band" style="left:${f(4)};width:calc(${f(6)} - ${f(4)})">4–6× \\(t_{bt}\\)</span><span>10×</span><b>${isFinite(v) ? (v / bt).toFixed(1) + "×" : ""}</b>`;
+      if (sc) sc.innerHTML = `<span>1×</span><span class="band" style="left:${f(B.lo)};width:calc(${f(B.hi)} - ${f(B.lo)})">${B.lo}–${B.hi}× \\(t_{bt}\\)</span><span>${B.max}×</span><b>${isFinite(v) ? (v / bt).toFixed(1) + "×" : ""}</b>`;
       if (sc && typeof renderMath === "function") renderMath(sc);
     }
   }
@@ -1253,8 +1400,267 @@ function v5MtcFields() {
 function v5BedDerived() {
   const el = document.getElementById("bedDerived");
   if (!el) return;
+  if (!document.getElementById("bedMass")) {
+    el.innerHTML = `<label for="bedMass" data-tip="Mass of adsorbent packed in the column, ρs (1 − εbed) π r_in² L. Type the mass you packed and ρs is worked out from it, with εbed, L and r_in held.">Mass of adsorbent</label><span style="display:inline-flex;align-items:center;gap:6px"><input type="number" id="bedMass" step="any"><span>g</span></span>`;
+    document.getElementById("bedMass").addEventListener("input", e => {
+      const m = parseFloat(e.target.value) / 1000, V = Math.PI * gv("r_in") ** 2 * gv("L_column") * (1 - gv("epsilon"));
+      if (!(m > 0) || !(V > 0)) return;
+      const rho = document.getElementById("rho_s");
+      rho.value = String(parseFloat((m / V).toPrecision(6)));
+      rho.dispatchEvent(new Event("input", { bubbles: true }));
+      rho.dispatchEvent(new Event("change", { bubbles: true }));
+      v5UnitSync(false);
+    });
+  }
+  const box = document.getElementById("bedMass");
+  if (document.activeElement === box) return;
   const m = gv("rho_s") * (1 - gv("epsilon")) * Math.PI * gv("r_in") ** 2 * gv("L_column");
-  el.innerHTML = isFinite(m) && m > 0
-    ? `<span data-tip="Mass of adsorbent packed in the column, ρs (1 − εbed) π r_in² L">Mass of adsorbent</span><b>${m < 1 ? (m * 1000).toPrecision(4) + " g" : m.toPrecision(4) + " kg"}</b>`
-    : "";
+  box.value = isFinite(m) && m > 0 ? String(parseFloat((m * 1000).toPrecision(4))) : "";
+}
+
+/**
+ * Inner-diameter box beside r_in (both stay editable; r_in is the stored value).
+ *
+ * Inputs:
+ *   none
+ * Outputs:
+ *   void - creates #dInField once, then mirrors 2 r_in into it
+ */
+const D_IN_UNITS = { mm: 0.001, cm: 0.01, in: 0.0254, m: 1 };
+function v5DiamField() {
+  const rin = document.getElementById("r_in");
+  if (!rin) return;
+  let px = document.getElementById("d_in__u");
+  if (!px) {
+    const fld = rin.closest(".field");
+    if (!fld) return;
+    let unit = "mm";
+    try { unit = D_IN_UNITS[localStorage.getItem("bt_d_in_unit")] ? localStorage.getItem("bt_d_in_unit") : "mm"; } catch (e) {}
+    const d = document.createElement("div");
+    d.className = "field"; d.id = "dInField";
+    d.innerHTML = `<label for="d_in__u" data-tip="Inner diameter of the column, 2 r_in. Edit either; they stay in step.">Inner diameter, \\(d_{in}\\)</label><div class="v5-ubox"><input type="number" class="v5-proxy" id="d_in__u" step="any"><select class="v5-usel" id="d_in__s" aria-label="unit">${Object.keys(D_IN_UNITS).map(k => `<option${k === unit ? " selected" : ""}>${k}</option>`).join("")}</select></div>`;
+    fld.after(d);
+    if (typeof renderMath === "function") renderMath(d);
+    px = document.getElementById("d_in__u");
+    const us = document.getElementById("d_in__s");
+    px.addEventListener("input", () => {
+      const v = parseFloat(px.value);
+      if (!(v > 0)) return;
+      rin.value = String(parseFloat((v * D_IN_UNITS[us.value] / 2).toPrecision(10)));
+      rin.dispatchEvent(new Event("input", { bubbles: true }));
+      rin.dispatchEvent(new Event("change", { bubbles: true }));
+      v5UnitSync(false);
+    });
+    us.addEventListener("change", () => { try { localStorage.setItem("bt_d_in_unit", us.value); } catch (e) {} v5DiamSync(true); });
+  }
+  v5DiamSync(false);
+}
+function v5DiamSync(force) {
+  const px = document.getElementById("d_in__u"), us = document.getElementById("d_in__s"), r = gv("r_in");
+  if (!px || !us || (!force && document.activeElement === px)) return;
+  const s = isFinite(r) ? String(parseFloat((2 * r / D_IN_UNITS[us.value]).toPrecision(6))) : "";
+  if (px.value !== s) px.value = s;
+}
+
+
+/* ===== Basic / Advanced interface level ===== */
+const UI_MODE_KEY = "bt.uiMode";
+
+/**
+ * Switches between Basic (inputs a breakthrough needs) and Advanced (every model input). Hidden inputs keep
+ * their values, are still sent with every run and saved in case files; only their display changes.
+ *
+ * Inputs:
+ *   mode : string - "basic" | "advanced"
+ *   save : boolean - remember the choice for the next launch
+ * Outputs:
+ *   void
+ */
+function setUiMode(mode, save) {
+  const basic = mode === "basic";
+  document.body.classList.toggle("ui-basic", basic);
+  const b = document.getElementById("uiBasicBtn"), a = document.getElementById("uiAdvBtn");
+  if (b) b.setAttribute("aria-pressed", String(basic));
+  if (a) a.setAttribute("aria-pressed", String(!basic));
+  if (save) { try { localStorage.setItem(UI_MODE_KEY, basic ? "basic" : "advanced"); } catch (e) { /* storage off */ } }
+  const ch = document.getElementById("uiModeChooser");
+  if (ch) ch.remove();
+  if (typeof populateModelSelects === "function" && typeof compState !== "undefined") { try { populateModelSelects(); } catch (e) { /* not ready */ } }
+  if (typeof basicThermalDefault === "function") { try { basicThermalDefault(basic); } catch (e) { /* not ready */ } }
+  if (typeof v5Render === "function") { try { v5Render(); } catch (e) { /* not ready */ } }
+  if (typeof v5AlsoUsed === "function") { try { v5AlsoUsed(); } catch (e) { /* not ready */ } }
+  if (typeof autoTrunSync === "function") autoTrunSync();
+  if (typeof renderLogsTab === "function") { try { renderLogsTab(); } catch (e) { /* not ready */ } }
+}
+
+/**
+ * Applies the remembered interface level, or asks once on the first launch.
+ *
+ * Inputs:
+ *   none
+ * Outputs:
+ *   void
+ */
+function v5UiModeInit() {
+  let m = null;
+  try { m = localStorage.getItem(UI_MODE_KEY); } catch (e) { /* storage off */ }
+  if (m === "basic" || m === "advanced") return setUiMode(m, false);
+  setUiMode("advanced", false);
+  const d = document.createElement("div");
+  d.id = "uiModeChooser";
+  d.setAttribute("role", "dialog");
+  d.setAttribute("aria-modal", "true");
+  d.setAttribute("aria-labelledby", "uiModeT");
+  d.innerHTML = `<div class="uim-box"><h3 id="uiModeT">How would you like to work?</h3>
+    <p>You can switch at any time with <b>Basic | Advanced</b> at the top. Inputs you do not see keep their preset values and are still used.</p>
+    <div class="uim-opts">
+      <button type="button" class="uim-opt" onclick="setUiMode('basic', true)"><b>Basic</b><span>Material, gases, feed, column, thermal mode, isotherms and the mass-transfer rate. For exploring how a breakthrough behaves.</span></button>
+      <button type="button" class="uim-opt" onclick="setUiMode('advanced', true)"><b>Advanced</b><span>Every model input: diffusivity models, transport resistances, wall and heat-transfer coefficients, pressure drop, grid and checks.</span></button>
+    </div></div>`;
+  document.body.appendChild(d);
+}
+
+/**
+ * Same k for both components: k2 follows k1 and is not editable.
+ *
+ * Inputs:
+ *   none
+ * Outputs:
+ *   void
+ */
+function onSameKChange() {
+  const on = document.getElementById("chkSameK").checked, k2 = document.getElementById("kLDF2");
+  k2.disabled = on;
+  if (on) k2.value = document.getElementById("kLDF1").value;
+  updateMTCPreviewDebounced();
+}
+
+/**
+ * k1 input: mirrors into k2 when the two are tied.
+ *
+ * Inputs:
+ *   none
+ * Outputs:
+ *   void
+ */
+function onKLDF1Input() {
+  const ch = document.getElementById("chkSameK");
+  if (ch && ch.checked) document.getElementById("kLDF2").value = document.getElementById("kLDF1").value;
+  updateMTCPreviewDebounced();
+}
+
+/**
+ * Ties the k fields when they hold the same value (after a preset or case load, or entering Constant k).
+ *
+ * Inputs:
+ *   none
+ * Outputs:
+ *   void
+ */
+function syncSameK() {
+  const ch = document.getElementById("chkSameK");
+  if (!ch) return;
+  const k1 = document.getElementById("kLDF1").value, k2 = document.getElementById("kLDF2");
+  ch.checked = k1 !== "" && k1 === k2.value;
+  k2.disabled = ch.checked;
+}
+
+/* ===== Basic mode: "Also used" summary of the hidden inputs on each step ===== */
+const V5_ALSO = {
+  1: [ [ "@mix", "Mixing rule" ] ],
+  2: [ [ "inletBC", "Inlet holds" ], [ "Q_Tref", "Flow reference temperature" ], [ "Q_Pref", "Flow reference pressure" ], [ "r_out", "Column outer radius" ],
+       [ "epsilon_p", "Particle porosity" ], [ "tort", "Tortuosity" ], [ "mu", "Gas viscosity" ],
+       [ "chkErgunInertial", "Ergun inertial term" ], [ "tProbePct", "Extra temperature probe" ] ],
+  3: [ [ "Cp_s", "Solid heat capacity" ], [ "Cp_gas", "Gas heat capacity" ], [ "k_z", "Axial thermal conductivity" ],
+       [ "h_in", "Bed-to-wall heat transfer" ], [ "h_out", "Wall-to-ambient heat transfer" ], [ "T_ambient", "Ambient temperature" ],
+       [ "rho_w", "Wall density" ], [ "Cp_w", "Wall heat capacity" ], [ "k_w", "Wall conductivity" ] ],
+  4: [ [ "@dm", "Molecular diffusivity" ], [ "@knudsen", "Knudsen diffusion in the macropores" ] ],
+  5: [ [ "N_grid", "Grid cells" ] ]
+};
+
+/**
+ * One hidden input as [name, value with unit], or null when it does not act in this run (thermal mode, empty
+ * optional field, or a mass-transfer option the chosen rate model does not use).
+ *
+ * Inputs:
+ *   id   : string - input id, or "@key" for a derived entry
+ *   name : string - plain-language name
+ * Outputs:
+ *   [string, string] | null
+ */
+function v5AlsoEntry(id, name) {
+  if (id === "@mix") return [ name, typeof isothermMode !== "undefined" && isothermMode === "IAST" ? "IAST" : "Extended Langmuir (competitive)" ];
+  if (id === "@dm") {
+    const m = document.getElementById("dmMode").value;
+    const lab = typeof DM_LABELS !== "undefined" && DM_LABELS[m] ? DM_LABELS[m] : m;
+    return [ name, m === "custom" ? `${lab}: ${document.getElementById("Dm_custom").value} m²/s` : lab ];
+  }
+  if (id === "@knudsen") {
+    if (typeof mtcMode === "undefined" || mtcMode !== "macropore") return null;
+    return [ name, document.getElementById("chkKnudsenSolo").checked ? "on" : "off" ];
+  }
+  const el = document.getElementById(id);
+  if (!el) return null;
+  const f = el.closest(".field");
+  if (f && f.classList.contains("v5-off")) return null;
+  if (el.type === "checkbox") return [ name, el.checked ? "on" : "off" ];
+  const px = document.getElementById(id + "__u");
+  let val = px ? px.value : el.value, unit = "";
+  if (px) {
+    const us = px.parentElement && px.parentElement.querySelector(".v5-usel");
+    unit = us ? us.value : "";
+  } else {
+    const lab = document.querySelector(`label[for="${id}"]`);
+    const sp = lab && [ ...lab.children ].reverse().find(ch => /^\[.*\]$/.test(ch.textContent.trim()));
+    unit = sp ? sp.textContent.trim().slice(1, -1) : "";
+    if (unit === "-") unit = "";
+  }
+  if (val === "" || val == null) return id === "tProbePct" ? null : [ name, "not set" ];
+  return [ name, unit ? `${val} ${unit}` : val ];
+}
+
+/**
+ * Renders, at the end of each input step, a collapsed list of the inputs Basic hides that still act in this run,
+ * with a button to open them in Advanced. Shown in Basic only (CSS).
+ *
+ * Inputs:
+ *   none
+ * Outputs:
+ *   void
+ */
+function v5AlsoUsed() {
+  Object.entries(V5_ALSO).forEach(([ step, list ]) => {
+    const sec = document.querySelector(`.v5-step[data-step="${step}"]`);
+    if (!sec) return;
+    let box = sec.querySelector(".v5-also");
+    if (!box) {
+      box = document.createElement("details");
+      box.className = "v5-also";
+      sec.appendChild(box);
+    }
+    const rows = list.map(([ id, name ]) => v5AlsoEntry(id, name)).filter(Boolean);
+    if (!rows.length) { box.hidden = true; return; }
+    box.hidden = false;
+    const open = box.open;
+    box.innerHTML = `<summary>Also used in this step: ${rows.length} value${rows.length > 1 ? "s" : ""} from the preset or case</summary>`
+      + `<div class="v5-also-b"><dl>${rows.map(([ n, v ]) => `<dt>${escapeHtml(n)}</dt><dd>${escapeHtml(String(v))}</dd>`).join("")}</dl>`
+      + `<button type="button" class="btn ghostb" onclick="v5AlsoEdit(${step})">Change in Advanced</button></div>`;
+    box.open = open;
+  });
+}
+
+/**
+ * Switches to Advanced and shows the step the summary belongs to.
+ *
+ * Inputs:
+ *   step : number - input step index
+ * Outputs:
+ *   void
+ */
+function v5AlsoEdit(step) {
+  setUiMode("advanced", true);
+  if (V5.view === "guided" && typeof v5GoStep === "function") v5GoStep(step);
+  const sec = document.querySelector(`.v5-step[data-step="${step}"]`);
+  const first = sec && sec.querySelector(".card[data-adv]");
+  if (first) first.scrollIntoView({ block: "start", behavior: "smooth" });
 }

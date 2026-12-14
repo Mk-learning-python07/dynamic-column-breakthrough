@@ -1,6 +1,6 @@
 // Shared constants (app version, gas constant, the gas table with Fuller volumes and Shomate Cp, the inert set)
 // and the global error sink. Scripts load as classic globals in numeric order (bt.html); this one is first.
-const APP_VERSION = "2026.09v5";
+const APP_VERSION = "2026.09v6";
 
 (function () {
   let reported = 0;

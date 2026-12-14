@@ -10,13 +10,13 @@
   const addLog = (line) => { logLines.push(`${stamp()} ${line}`); if (logLines.length > LOG_MAX) logLines.splice(0, logLines.length - LOG_MAX); };
   window.BT_WEB = { mode: 'webassembly', logLines };
   let gasModule = null;
-  const gas = () => (gasModule ||= import(new URL('web/engine/bt_gas.js?v=e0267a439f', document.baseURI).href));
+  const gas = () => (gasModule ||= import(new URL('web/engine/bt_gas.js?v=bcb4abacb5', document.baseURI).href));
 
   let worker = null, seq = 0;
   const pending = new Map();
   function getWorker() {
     if (worker) return worker;
-    worker = new Worker(new URL('web/worker.js?v=e0267a439f', document.baseURI), { type: 'module' });
+    worker = new Worker(new URL('web/worker.js?v=bcb4abacb5', document.baseURI), { type: 'module' });
     worker.onmessage = (ev) => {
       const m = ev.data;
       if (m.type === 'log') { addLog(m.line); return; }

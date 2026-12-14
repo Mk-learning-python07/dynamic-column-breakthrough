@@ -163,14 +163,15 @@ function normaliseTimeColumn(rawValues, header) {
  * Outputs:
  *   idx : number - Column index, or -1 if not found
  */
-function findExpCol(headers, patterns) {
+function findExpCol(headers, patterns, reject) {
   const lower = headers.map(h => String(h || "").toLowerCase().trim());
   for (const p of patterns) {
     const idx = lower.findIndex(h => h === p);
     if (idx >= 0) return idx;
   }
+  const first = h => h.split(/[^a-z0-9]+/).filter(Boolean)[0] || "";
   for (const p of patterns) {
-    const idx = lower.findIndex(h => h.includes(p));
+    const idx = lower.findIndex(h => !(reject && reject(h)) && (p.length >= 3 ? h.includes(p) : first(h) === p || (p !== "t" && first(h).startsWith(p))));
     if (idx >= 0) return idx;
   }
   return -1;
@@ -258,13 +259,18 @@ function loadExpFile(event) {
       });
       if (rows.length < 2) throw new Error("No data rows found in the first sheet.");
       const headers = rows[0];
-      const tCol = findExpCol(headers, [ "time", "t_s", "time_s", "t(s)", "t" ]);
+      const tCol = findExpCol(headers, [ "time", "t_s", "time_s", "t(s)", "t" ], h => h.includes("temp") || /^t[\s_(\[]*(c|k|f|degc|°c)\b/.test(h));
       const yCol = findExpCol(headers, [ "yout", "y_out", "y1", "y", "mole fraction" ]);
       const qCol = findExpCol(headers, [ "qout", "q_out", "q", "flow", "flowrate" ]);
       const TCols = [];
+      // Thermocouple number per column (T1..T4 = probe 1..4); 0 = unnumbered.
+      const TNums = [];
       for (let i = 1; i <= 4; i++) {
         const idx = findExpCol(headers, [ `t${i}`, `temp${i}`, `temperature${i}`, `t_${i}`, `t(${i})` ]);
-        if (idx >= 0 && idx !== tCol) TCols.push(idx);
+        if (idx >= 0 && idx !== tCol) {
+          TCols.push(idx);
+          TNums.push(i);
+        }
       }
       if (TCols.length === 0) {
         let TCol = findExpCol(headers, [ "t_c", "t_k", "t_f", "temp", "temperature", "t(c)", "t(k)", "t(f)", "tout" ]);
@@ -272,11 +278,15 @@ function loadExpFile(event) {
           const bareT = headers.findIndex((h, i) => String(h || "").trim() === "T" && i !== tCol);
           if (bareT >= 0) TCol = bareT;
         }
-        if (TCol >= 0 && TCol !== tCol) TCols.push(TCol);
+        if (TCol >= 0 && TCol !== tCol) {
+          TCols.push(TCol);
+          TNums.push(0);
+        }
       }
       if (tCol < 0) throw new Error('Could not find a time column - expected a header like "t" or "time".');
-      const Tcols = TCols.map(idx => ({
-        header: String(headers[idx] || `T${TCols.indexOf(idx) + 1}`).trim(),
+      const Tcols = TCols.map((idx, j) => ({
+        header: String(headers[idx] || `T${j + 1}`).trim(),
+        probe: TNums[j],
         headerUnit: unitFromHeader(headers[idx], "T"),
         raw: [],
         values: []
@@ -379,6 +389,8 @@ function loadExpFile(event) {
       } else {
         showToast(`Loaded ${t.length} rows from ${file.name}`);
       }
+      const tw = tWarn.filter(w => !w.startsWith("time column read as"));
+      if (tw.length) showToast(`${file.name}: ${tw[0]}${tw.length > 1 ? ` (+${tw.length - 1} more in the Logs tab)` : ""}`, "warn", 8000);
       tWarn.forEach(w => log(`Experimental data: ${w}. The overlay will still be drawn - `
         + "check it lines up before drawing conclusions.", "warn"));
       document.getElementById("expValidationTab").style.display = expData.hasY ? "block" : "none";
@@ -670,6 +682,10 @@ function gatherSimParams() {
     kLDF2: gv("kLDF2"),
     useKnudsenSolo: document.getElementById("chkKnudsenSolo").checked,
     useErgunInertial: document.getElementById("chkErgunInertial").checked,
+    inletBC: (document.getElementById("inletBC") || {}).value || "velocity",
+    thermalMode: document.getElementById("thermalMode").value,
+    dmMode: document.getElementById("dmMode").value,
+    Dm_custom: document.getElementById("dmMode").value === "custom" ? gv("Dm_custom") : undefined,
     resFlags: {
       film: document.getElementById("chkFilm").checked,
       macro: document.getElementById("chkMacro").checked,
@@ -710,12 +726,15 @@ function logRunHeader(p) {
     + `  |  mixing: ${p.isothermMode === "competitive" ? "extended Langmuir" : "IAST"}`
     + `  |  basis: ${p.comp1.params._basis || "bar"}`, "info");
   log(`  Heat of ads. ${p.gas1}: ${p.heatCfg1.mode}  |  ${p.gas2}: ${p.heatCfg2.mode}`, "info");
+  log(`  Thermal mode: ${thermalModeLabel(p.thermalMode)}`, "info");
+  log(`  Molecular diffusivity D_m: ${dmModeLabel(p.dmMode, p.Dm_custom)}`, "info");
   log(`  Mass transf. ${p.mtcMode}`
     + (p.mtcMode === "combined"
         ? ` [${Object.entries(p.resFlags).filter(([, v]) => v).map(([k]) => k).join(", ") || "none"}]`
         : ""), "info");
   log(`  Numerics     N_grid = ${p.N_grid}, t_run = ${p.t_run} s`
     + `, momentum: ${p.useErgunInertial ? "Ergun (viscous + inertial)" : "Darcy (viscous only)"}`
+    + `, inlet: ${p.inletBC === "molar" ? "molar flow fixed" : "velocity fixed"}`
     + `, D_L: ${typeof DISP_MODELS !== "undefined" && DISP_MODELS[p.dispModel] ? dispLabel(p.dispModel, p.DL_custom) : p.dispModel}`, "info");
   log(sep, "info");
 }
@@ -805,6 +824,7 @@ async function checkCpGasVsNist() {
  */
 function clearResultsDisplay() {
   simData = null;
+  if (typeof v5SetStale === "function") v5SetStale(false);
   const grid = document.getElementById("chartGrid");
   if (grid) grid.classList.add("stale");
   const placeholderRow = '<tr><td style="color:var(--muted)">Run simulation first</td></tr>';
@@ -895,8 +915,14 @@ async function runSimulation() {
     resetRunButtons();
     return;
   }
+  const auto = typeof autoRunActive === "function" && autoRunActive();
+  if (auto) {
+    let est = NaN;
+    try { est = autoTrunEstimate(); } catch (e) { /* fall back to the t_run on screen */ }
+    if (isFinite(est)) params.t_run = est;
+  }
   const trunSuggestionEl = document.getElementById("trunSuggestion");
-  if (trunSuggestionEl && trunSuggestionEl.textContent.includes("⚠")) {
+  if (!auto && trunSuggestionEl && trunSuggestionEl.textContent.includes("⚠")) {
     log("⚠ t_run is below the suggested 4× - 6× equilibrium-breakthrough window. The concentration front may still resolve, but the thermal wave will not have relaxed by the end of the run. See the note under t_run in the Run panel.", "warn");
   }
   activeAbortController = new AbortController;
@@ -904,25 +930,66 @@ async function runSimulation() {
 
   logRunHeader(params);
   window.__btRunStart = performance.now();
+  if (auto) log(`Run length chosen automatically: ${params.t_run} s. The run is extended if the outlet `
+    + "has not reached its end state or the temperatures are still moving.", "info");
   log("Sending the case to the solver...", "info");
   setProgress(15);
   try {
-    const res = await fetch("/api/simulate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(params),
-      signal: activeAbortController.signal
-    });
-    setProgress(75);
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => ({
-        detail: res.statusText
-      }));
-      throw new Error(errBody.detail || "Request failed");
+    let result, ext = 0, trimmed = false, kept = null, keptT = 0;
+    try {
+    for (;;) {
+      const res = await fetch("/api/simulate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(params),
+        signal: activeAbortController.signal
+      });
+      setProgress(75);
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({
+          detail: res.statusText
+        }));
+        throw new Error(errBody.detail || "Request failed");
+      }
+      result = await res.json();
+      kept = result;
+      keptT = params.t_run;
+      if (!auto) break;
+      const end = runEndTime(result);
+      // Finished well before the end: run once more to 1.3x the end-state time, so
+      // the chart is not mostly a flat tail.
+      if (end.done && !trimmed && isFinite(end.t) && end.t > 0 && 1.3 * end.t < 0.5 * params.t_run) {
+        trimmed = true;
+        params.t_run = Math.max(10, Math.round(1.3 * end.t));
+        setStatus("running", `Finished at ${Math.round(end.t)} s; tidying the run length...`);
+        continue;
+      }
+      if (end.done || ext >= 4 || params.t_run >= 1e6) break;
+      ext++;
+      const was = params.t_run;
+      params.t_run = Math.min(1e6, Math.round(was * 2));
+      log(`Not finished at ${was} s (${params.mode === "des" ? "outlet still above 0.01 % of the feed" : "outlet not yet at the feed"}`
+        + " or temperatures still moving): running again for " + `${params.t_run} s.`, "info");
+      setStatus("running", `Extending the run to ${params.t_run} s...`);
+      setProgress(15);
     }
-    const result = await res.json();
+    } catch (err) {
+      if (!kept) throw err;
+      result = kept;
+      params.t_run = keptT;
+      log(`A later attempt did not finish (${err.name === "AbortError" ? "cancelled" : err.message}); `
+        + `showing the last completed result, run length ${keptT} s.`, "warn");
+    }
+    if (auto) {
+      const tr = document.getElementById("t_run");
+      if (tr) tr.value = params.t_run;
+      if (typeof updateTrunSuggestion === "function") updateTrunSuggestion();
+      if (!runIsComplete(result)) log(`The run stopped at ${params.t_run} s before reaching its end state; `
+        + "the results show the column up to that time.", "warn");
+    }
+    window.simRunInfo = { autoRun: !!auto };   // how this run's length was chosen (report); kept off the engine payload
     simData = result;
     if (result.meta && typeof result.meta.bt1 === "number") {
       document.getElementById("stBT").style.display = "flex";
@@ -937,6 +1004,8 @@ async function runSimulation() {
       + (wall !== null ? ` in ${wall.toFixed(1)} s wall clock` : "")
       + " - see the Charts, Mass balance, and Computed params tabs.", "ok");
     logRunSummary(result);
+    const sessKept = typeof sessionRecord === "function" ? sessionRecord(result) : null;
+    if (sessKept) log(`Kept in this session's runs (Case library tab) as ${sessKept}; the list is erased when the tab closes.`, "info");
     // Engine warnings (low pressure drop, a mass balance on a tiny uptake, y1 below -1e-5): yellow in the log.
     const warns = (result.meta && Array.isArray(result.meta.warnings)) ? result.meta.warnings : [];
     warns.forEach(w => log("⚠ " + w, "warn"));
@@ -1002,6 +1071,9 @@ async function runSimulation() {
  */
 function cleanupWorker() {
   activeAbortController = null;
+  // The 1 s ticker misses a run shorter than a second: write the final elapsed time.
+  const stE = document.getElementById("stElapsed");
+  if (stE && window.__btRunStart) stE.textContent = ((performance.now() - window.__btRunStart) / 1000).toFixed(1) + "s";
   if (activeElapsedTimer) {
     clearInterval(activeElapsedTimer);
     activeElapsedTimer = null;
@@ -1031,6 +1103,7 @@ function resetRunButtons() {
  *   void - aborts fetch, sets status 'Cancelled', logs
  */
 function cancelSimulation() {
+  if (!activeAbortController && !activeElapsedTimer) return;
   if (activeAbortController) {
     activeAbortController.abort();
     activeAbortController = null;

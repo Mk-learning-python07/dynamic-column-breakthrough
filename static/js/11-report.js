@@ -13,7 +13,7 @@
 function ldfSeriesEqHtml(on, bypassed) {
   const t = (key, tex, lbl) => {
     const b = `\\underbrace{${tex}}_{\\text{${lbl}}}`;
-    return !on || on.has(key) ? b : `\\textcolor{#b8c2bf}{${b}}`;
+    return !on || on.has(key) ? b : `\\textcolor{#babac6}{${b}}`;
   };
   const eq = `\\dfrac{1}{k} = ${t("film", "\\dfrac{R_p}{3k_f}\\cdot\\dfrac{q^{*}}{c}", "film")} + ${t("macro", "\\dfrac{R_p^2}{15\\varepsilon_p D_p}\\cdot\\dfrac{q^{*}}{c}", "macropore")} + ${t("micro", "\\dfrac{r_c^2}{15D_c}", "micropore")}`;
   const off = on ? [ "film", "macro", "micro" ].filter(k => !on.has(k)).length : 0;
@@ -25,7 +25,7 @@ function ldfSeriesEqHtml(on, bypassed) {
 
 const LIB_KEY = "psa_reports_library_v1";
 
-const INPUT_IDS = [ "simMode", "flowInputMode", "Q_Feed", "Q_unit", "Q_Tref", "Q_Pref", "v0_input", "y_Feed", "T_Feed", "P_Feed", "T_ambient", "N_grid", "t_run", "L_column", "r_in", "r_out", "epsilon", "epsilon_p", "r_p", "tort", "rho_s", "Cp_s", "Cp_gas", "k_z", "h_in", "h_out", "rho_w", "Cp_w", "k_w", "mu", "tProbePct", "gas1", "gas2", "presetSel", "dispModel", "DL_custom", "r_pore", "Dc1", "Dc2", "Rc", "kLDF1", "kLDF2", "k_gas", "Kz0_ratio", "v_air", "expQUnit", "expTUnit", "reportName" ];
+const INPUT_IDS = [ "simMode", "flowInputMode", "thermalMode", "Q_Feed", "Q_unit", "Q_Tref", "Q_Pref", "v0_input", "y_Feed", "T_Feed", "P_Feed", "T_ambient", "N_grid", "t_run", "L_column", "r_in", "r_out", "epsilon", "epsilon_p", "r_p", "tort", "rho_s", "Cp_s", "Cp_gas", "k_z", "h_in", "h_out", "rho_w", "Cp_w", "k_w", "mu", "tProbePct", "gas1", "gas2", "presetSel", "dispModel", "DL_custom", "dmMode", "Dm_custom", "inletBC", "r_pore", "Dc1", "Dc2", "Rc", "kLDF1", "kLDF2", "k_gas", "Kz0_ratio", "v_air", "expQUnit", "expTUnit", "reportName" ];
 
 
 /**
@@ -75,10 +75,16 @@ function gatherReport() {
     chkKnudsenSolo: document.getElementById("chkKnudsenSolo").checked,
     chkErgunInertial: document.getElementById("chkErgunInertial").checked
   };
+  [ "chkAutoTrun", "chkSameK" ].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) checks[id] = el.checked;
+  });
+  const stale = typeof window.v5Stale !== "undefined" && window.v5Stale === true;
+  if (stale && simData) showToast("Saved inputs only: they changed after the last run", "warn");
   return {
     schemaVersion: 2,
     savedAt: (new Date).toISOString(),
-    name: document.getElementById("reportName").value || "run_" + Date.now(),
+    name: document.getElementById("reportName").value || (typeof sessionRunName === "function" ? sessionRunName(inputs) : "run_" + Date.now()),
     inputs,
     checks,
     mtcMode,
@@ -86,7 +92,7 @@ function gatherReport() {
     compState: JSON.parse(JSON.stringify(compState)),
     expMassBalance: typeof expMB !== "undefined" ? { ...expMB } : undefined,
     citation: document.getElementById("citationBox").textContent,
-    results: simData ? simData : null
+    results: simData && !stale ? simData : null
   };
 }
 
@@ -127,6 +133,11 @@ function applyReport(report) {
     document.getElementById("Q_Tref").value = 0;
     document.getElementById("Q_Pref").value = 1;
   }
+  // Cases saved before the heat-transfer and D_m modes ran the full non-isothermal model with local Fuller D_m;
+  // they load that way so they reproduce their numbers (the new default for D_m is Fuller at feed).
+  if (report.inputs && report.inputs.thermalMode === undefined) document.getElementById("thermalMode").value = "nonisothermal";
+  window.thermalAuto = false;
+  if (report.inputs && report.inputs.dmMode === undefined) document.getElementById("dmMode").value = "local";
   if (report.inputs && report.inputs.dispModel === undefined) {
     const el = document.getElementById("dispModel");
     if (el) el.value = "r76";
@@ -142,9 +153,23 @@ function applyReport(report) {
     document.getElementById("chkKnudsenSolo").checked = report.checks.chkKnudsenSolo;
     if (report.checks.chkErgunInertial !== undefined) document.getElementById("chkErgunInertial").checked = report.checks.chkErgunInertial;
   }
-  onModeChange();
+  [ "chkAutoTrun", "chkSameK" ].forEach(id => {
+    const el = document.getElementById(id);
+    if (el && report.checks && report.checks[id] !== undefined) el.checked = !!report.checks[id];
+  });
+  onModeChange(true);
+  // Cases saved before the inlet option had the velocity inlet.
+  if (typeof setInletBC === "function") setInletBC((report.inputs && report.inputs.inletBC) || "velocity");
+  if (typeof autoTrunSync === "function") autoTrunSync();
+  if (typeof syncSameK === "function" && typeof onSameKChange === "function") {
+    const ck = document.getElementById("chkSameK");
+    if (report.checks && report.checks.chkSameK !== undefined) onSameKChange();
+    else if (ck) syncSameK();
+  }
   onFlowInputModeChange();
   syncDpEquationTabs();
+  if (typeof syncThermalModeTabs === "function") syncThermalModeTabs();
+  if (typeof syncDmModeTabs === "function") syncDmModeTabs();
   if (report.compState) {
     compState = JSON.parse(JSON.stringify(report.compState));
     document.getElementById("modelSel1").value = compState[1].model;
@@ -166,7 +191,7 @@ function applyReport(report) {
   }
   {
     const savedPreset = report.inputs && typeof PRESETS !== "undefined" ? PRESETS[report.inputs.presetSel] : null;
-    if (savedPreset) document.getElementById("citationBox").textContent = presetCitation(savedPreset);
+    if (savedPreset) { document.getElementById("citationBox").textContent = presetCitation(savedPreset); if (typeof presetBorrowedNote === "function") presetBorrowedNote(savedPreset); }
     else if (report.citation) document.getElementById("citationBox").textContent = report.citation;
   }
   updateFullerPreview();
@@ -179,6 +204,7 @@ function applyReport(report) {
     log(`Loaded case "${report.name}" (saved ${new Date(report.savedAt).toLocaleString()}) - charts restored without re-running.`, "ok");
   } else {
     clearResultsDisplay();
+    if (typeof expData !== "undefined" && expData && typeof clearExpData === "function") clearExpData();
     log(`Loaded case "${report.name}" - inputs only, no saved results. Click Run to simulate.`, "info");
   }
 }
@@ -379,7 +405,7 @@ function buildInsights(meta, out, mode, rep) {
   const qF_insight = computeOutletFlows(out, meta);
   const qRatio_insight = flattenEarlyTransient(out.time, qF_insight ? qF_insight.f1.map((f, i) => (f + qF_insight.f2[i]) / meta.Q_Feed) : out.vout, TRANSIENT_CUTOFF_S);
   const vDevPct = 100 * arrMax(qRatio_insight.map(v => Math.abs(v - 1)));
-  I.velocity = `<b>What this is.</b> Total outlet flow \\(Q_{out}\\) in SLPM against the feed flow \\(Q_{feed}\\), reflecting the net molar flow change as Component 1 is ${mode === "Adsorption" ? "removed from" : "added back to"} the gas phase.\n    <b>What to notice.</b> The outlet flow deviates from \\(Q_{feed}\\) by up to <b>${g(vDevPct)}%</b> during the run - a larger deviation means a bigger fraction of the feed is being ${mode === "Adsorption" ? "adsorbed" : "desorbed"} at that instant, tracking the peak of the mass-transfer rate. A measured \\(q_{out}\\) column is overlaid on the same axis.`;
+  I.velocity = `<b>What this is.</b> Total outlet flow \\(Q_{out}\\) in SLPM against the feed flow \\(Q_{feed}\\), reflecting the net molar flow change as Component 1 is ${mode === "Adsorption" ? "removed from" : "added back to"} the gas phase.\n    <b>What to notice.</b> The outlet flow deviates from \\(Q_{feed}\\) by up to <b>${g(vDevPct)}%</b> during the run - a larger deviation means a bigger fraction of the feed is being ${mode === "Adsorption" ? "adsorbed" : "desorbed"} at that instant, tracking the peak of the mass-transfer rate. A measured \\(q_{out}\\) column is overlaid on the same axis.\n    <b>Grid ripple.</b> A small regular ripple before breakthrough, one wiggle per grid cell the front crosses, comes from the grid (\\(N_{grid}\\) = ${g(+rep.inputs.N_grid)} here; 40 by default) and shrinks as \\(N_{grid}\\) rises.`;
   const ic = meta.iastCheck;
   I.loading = `<b>What this is.</b> Adsorbed-phase loading at the outlet (last) cell for both components, from the dynamic LDF simulation.\n    <b>What to notice.</b> By the end of the run, Comp 1 reaches <b>${g(ic.q1_dynamic)} mol/kg</b> against the ${mixRuleName(rep)} equilibrium prediction of <b>${g(ic.q1_iast)} mol/kg</b> at that same final pressure/temperature/composition - agreement within a percent or two confirms the dynamic solver and the equilibrium isotherm are numerically consistent. This is one cell, not the bed average; the bed-average comparison is in the mass balance above.\n    <b>Theory.</b> ${rep.isothermMode === "competitive" ? `Mixture loading is evaluated by ${mixRuleName(rep)} competitive mixing (section 2) in every cell at every time step, so this is that rule's own consistency test applied to the transient result.` : "Mixture loading is solved by IAST (Myers &amp; Prausnitz 1965; Ruthven 1984 §4.7) in every cell at every time step, so this is IAST's own consistency test applied to the transient result."}`;
   const peakTw = arrMax(out.Twout) - out.Twout[0], peakTbed = maxT - out.T50[0];
@@ -431,7 +457,7 @@ function fmtParam(v) {
  * Describes the heat-of-adsorption configuration for the report.
  *
  * Inputs:
- *   hc    : object - {mode: auto|const|linearQ, value, m, c}
+ *   hc    : object - {mode: auto|isosteric|const|linearQ, value, m, c}
  *   basis : string - affinity basis for the heat symbol
  * Outputs:
  *   text : string - description (may contain TeX)
@@ -440,6 +466,9 @@ function heatCfgLabel(hc, basis) {
   const H = typeof heatSym === "function" ? heatSym(basis) : "H";
   if (!hc || hc.mode === "auto" || hc.mode === undefined) {
     return "derived from the isotherm's own site energies, blended by each site's fractional occupancy";
+  }
+  if (hc.mode === "isosteric") {
+    return "the exact isosteric heat of the isotherm (Clausius-Clapeyron, at each component's partial pressure)";
   }
   if (hc.mode === "const") {
     return `constant, \\(-\\Delta ${H} = ${fmtParam(-(hc.value ?? 0))}\\) J/mol (user-specified)`;
@@ -516,6 +545,127 @@ function mixingRuleHtml(rep, meta, inp, mode) {
 }
 
 /**
+ * Summary-table crossing time of the outlet y1 at frac of y_Feed (rising for adsorption, falling for desorption).
+ *
+ * Inputs:
+ *   meta : object - run metadata (y_Feed)
+ *   out  : object - output series (time, y1out)
+ *   mode : string - "Adsorption" or "Desorption"
+ *   frac : number - fraction of y_Feed (0.05, 0.5)
+ * Outputs:
+ *   t : number|null - interpolated time [s], null if not crossed
+ */
+function summaryCrossTime(meta, out, mode, frac) {
+  const rising = mode === "Adsorption";
+  // t5: adsorption, the outlet reaches 5 % of y_feed; desorption, it falls to 5 % (as the results tiles)
+  const target = frac * meta.y_Feed;
+  for (let i = 1; i < out.time.length; i++) {
+    const a = out.y1out[i - 1], b = out.y1out[i];
+    if (rising ? b >= target && a < target : b <= target && a > target) {
+      return b !== a ? out.time[i - 1] + (target - a) * (out.time[i] - out.time[i - 1]) / (b - a) : out.time[i];
+    }
+  }
+  return null;
+}
+
+/**
+ * Provenance sentence for the material inputs: preset source, page defaults, user-entered.
+ *
+ * Inputs:
+ *   inp : object - saved inputs (presetSel and PRESET_MAT_KEYS values)
+ * Outputs:
+ *   html : string - one paragraph of HTML
+ */
+function summaryProvenanceHtml(inp) {
+  const pr = typeof PRESETS !== "undefined" ? PRESETS[inp.presetSel] : null;
+  if (!pr || !pr.matProps || typeof PRESET_MAT_KEYS === "undefined") {
+    return "<b>Where the inputs come from.</b> All material inputs are user-entered (no bundled preset is selected).";
+  }
+  const src = [], def = [], ent = [];
+  PRESET_MAT_KEYS.forEach(k => {
+    const el = document.getElementById(k);
+    const v = parseFloat(inp[k]), dv = el ? parseFloat(el.defaultValue) : NaN;
+    const inSrc = k in pr.matProps;
+    const base = inSrc ? pr.matProps[k] : dv;
+    const same = x => isFinite(x) && isFinite(v) && Math.abs(v - x) <= 1e-9 * Math.max(1, Math.abs(x));
+    if (!same(base) && !same(dv)) ent.push(k);
+    else (inSrc ? src : def).push(k);
+  });
+  const lst = a => a.length ? a.join(", ") : "none";
+  return `<b>Where the inputs come from.</b> Isotherm and material source: <b>${escapeHtml(pr.label)}</b>. `
+    + `Material values from that source: ${lst(src)}. `
+    + `Page defaults (13X pellet values, Haghpanah 2013 Table 3) unless you changed them: ${lst(def)}. `
+    + `Entered by you (differ from both): ${lst(ent)}.`;
+}
+
+/**
+ * Plain-language "Summary" section of the report, same for Basic and Advanced mode.
+ *
+ * Inputs:
+ *   rep  : object - report state from gatherReport (inputs, checks)
+ *   meta : object|null - simData.meta
+ *   out  : object|null - simData.out
+ *   mode : string - "Adsorption" or "Desorption"
+ * Outputs:
+ *   html : string - section HTML, placed before "1. Operating Conditions"
+ */
+function buildSummaryHtml(rep, meta, out, mode) {
+  const inp = rep.inputs;
+  const g = v => typeof v !== "number" || !isFinite(v) ? " - " : Math.abs(v) >= 1e4 || Math.abs(v) < 1e-3 && v !== 0 ? v.toExponential(2) : String(+v.toPrecision(4));
+  const ads = mode === "Adsorption";
+  // "Zeolite 13X - CO₂/N₂ (Wilkins & Rajendran 2019) [default]" -> "Zeolite 13X (preset: Wilkins & Rajendran 2019)"
+  const presetLabel = typeof PRESETS !== "undefined" && PRESETS[inp.presetSel] ? PRESETS[inp.presetSel].label : "";
+  const src = (presetLabel.match(/\(([^)]+)\)/) || [])[1];
+  const preset = !presetLabel ? "a user-entered material"
+    : /^Validation:/.test(presetLabel) ? presetLabel.replace(/^Validation:\s*/, "the validation case ")
+    : presetLabel.split(" - ")[0] + (src ? ` (preset: ${src})` : "");
+  const thermal = thermalModeLabel(meta && meta.thermalMode ? meta.thermalMode : inp.thermalMode);
+  const dia = 2 * parseFloat(inp.r_in);
+  const sentence = `This run simulated ${ads ? "adsorption" : "desorption (purge)"} of ${escapeHtml(String(inp.gas1))} / ${escapeHtml(String(inp.gas2))} on `
+    + `${escapeHtml(preset)}: feed ${escapeHtml(String(inp.gas1))} mole fraction ${escapeHtml(String(inp.y_Feed))}, ${escapeHtml(String(inp.T_Feed))} °C, `
+    + `${escapeHtml(String(inp.P_Feed))} bar, ${inp.flowInputMode === "v0" ? `v0 = ${escapeHtml(String(inp.v0_input))} m/s` : `${escapeHtml(String(inp.Q_Feed))} ${escapeHtml(qUnitLabel(inp.Q_unit || "SLPM"))}`}, `
+    + `in a column ${escapeHtml(String(inp.L_column))} m long and ${isFinite(dia) ? g(dia * 1000) : " - "} mm inner diameter, thermal mode: ${escapeHtml(thermal)}.`;
+  let tableHtml = '<p style="color:#475569">No results yet: run a simulation and regenerate the report for the numbers.</p>';
+  if (meta && out) {
+    const t5 = summaryCrossTime(meta, out, mode, 0.05), t50 = summaryCrossTime(meta, out, mode, 0.5);
+    const s = t => t === null ? "not reached in the run" : g(t) + " s";
+    const mb1 = meta.mb1 || {}, mb2 = meta.mb2 || {};
+    const dq = isFinite(mb1.q_solid) ? mb1.q_solid : mb1.q_bt;
+    const q1End = ads ? meta.q1_init + dq : -dq;
+    const q1Ref = ads ? meta.q1_eq_end : meta.q1_eq_start;
+    const pk = [ out.T25, out.T50, out.T75 ].filter(a => a && a.length).map(a => ads ? arrMax(a) : arrMin(a));
+    const tPk = pk.length ? (ads ? Math.max(...pk) : Math.min(...pk)) : NaN;
+    const tFeed = parseFloat(inp.T_Feed);
+    const last = out.time[out.time.length - 1];
+    // How the run that produced these results was set up (stored on the result), not the current mode.
+    const live = typeof simData !== "undefined" && simData && simData.meta === meta && window.simRunInfo;
+    const auto = live ? !!window.simRunInfo.autoRun
+      : typeof autoRunActive === "function" ? autoRunActive() : rep.checks && "chkAutoTrun" in rep.checks ? rep.checks.chkAutoTrun : null;
+    const cl = mb => { const p = mb && typeof mbClosurePct === "function" && ("closure_pct" in mb || "err_pct" in mb) ? mbClosurePct(mb) : NaN; return !isFinite(p) ? "not available" : p < 0.001 ? "&lt; 0.001 %" : p.toFixed(3) + " %"; };
+    const fb = meta.solver && meta.solver.fallback;
+    const row = (a, b, c) => `<tr><td>${a}</td><td>${b}</td><td>${c || ""}</td></tr>`;
+    tableHtml = `<table class="rt">\n    <tr><th>Quantity</th><th>Value</th><th>Meaning</th></tr>\n    `
+      + [
+        row(ads ? "Breakthrough time, t5" : "Bed clearing time, t5", s(t5), `outlet ${ads ? "reaches" : "falls to"} 5 % of the feed ${escapeHtml(String(inp.gas1))} fraction${t5 !== null && meta.mass_ads > 0 ? `; ${g(t5 / 60 / (meta.mass_ads * 1000))} min per gram of adsorbent` : ""}`),
+        ...(ads && t5 !== null && typeof v5DynCapacity === "function" && isFinite(v5DynCapacity({ meta, out }, t5))
+          ? [ row("Captured by t5 (dynamic capacity)", `${g(v5DynCapacity({ meta, out }, t5))} mmol/g`, `${escapeHtml(String(inp.gas1))} taken up before breakthrough${meta.q1e > 0 ? `, ${Math.round(100 * v5DynCapacity({ meta, out }, t5) / meta.q1e)} % of the equilibrium loading at the feed` : ""}`) ] : []),
+        row("Midpoint time, t50", s(t50), "outlet at 50 % of the way"),
+        row("Equilibrium breakthrough time, t_bt", g(meta.bt1) + " s", "ideal shock-front estimate (no dispersion, no mass-transfer resistance)"),
+        row(`Component 1 loading ${ads ? "reached" : "removed"}`, `${g(q1End)} mol/kg`, `${ads ? "equilibrium at feed" : "initial loading"}: ${g(q1Ref)} mol/kg`),
+        row("Component 2 loading", `${g(mb2.q_breakthrough)} mol/kg`, `equilibrium target: ${g(mb2.q_eq_target)} mol/kg`),
+        (meta.thermalMode === "isothermal" ? row("Bed temperature", `${g(tFeed)} °C`, "isothermal run: held at the feed temperature, so the heat of adsorption does not act") :
+        row(ads ? "Peak bed temperature" : "Lowest bed temperature", isFinite(tPk) ? `${g(tPk)} °C` : " - ", isFinite(tPk) && isFinite(tFeed) ? `${g(Math.abs(tPk - tFeed))} °C ${tPk - tFeed >= 0 ? "above" : "below"} the feed temperature` : "of the 25/50/75 % probes")),
+        row("Run length", `${isFinite(last) ? Math.round(last) : " - "} s`, auto === null ? "" : (auto ? "set automatically" : "set by you")),
+        row("Mole balance error, component 1 / 2", `${cl(mb1)} / ${cl(mb2)}`, "closure of inlet - outlet = accumulated; small means conserved"),
+        row("Solver", escapeHtml(meta.solver && meta.solver.label ? meta.solver.label : "SUNDIALS CVODE") + (fb ? " <b>(fallback: unconstrained run, read the mass balance)</b>" : ""), "")
+      ].join("\n    ") + "\n  </table>";
+  }
+  return `<h2>Summary</h2>\n  <div class="insight-summary">${sentence}</div>\n  ${tableHtml}\n  <p class="pnote">${summaryProvenanceHtml(inp)}</p>\n`
+    + `  <div style="border:2px solid ${cssVar("--report-accent", "#1E3A8A")};background:#f3f3f9;border-radius:4px;padding:10px 14px;margin:14px 0 8px;font-size:13px;font-weight:700">`
+    + "This is a model prediction from the inputs listed in this report. It checks that the solution is numerically sound (mole balance, equilibrium at the end), not that the inputs describe your material. Compare with measured breakthrough data before using it for design.</div>\n\n  ";
+}
+
+/**
  * Builds the full HTML run report (setup, models, equations, results, figures, refs).
  * Renders charts at 3x to PNG, inlines KaTeX CSS/markup, opens it in a new tab.
  *
@@ -532,6 +682,12 @@ function generateFormattedReport() {
   const dateStr = now.toLocaleString();
   const caseName = escapeHtml(rep.name);
   const chartImgs = {};
+  // Report colours follow the selected palette's light values (palettes.css).
+  const RC = {
+    accent: cssVar("--report-accent", "#1E3A8A"),
+    ink: cssVar("--report-ink", "#1E293B"),
+    wash: cssVar("--report-wash", "#EFF6FF")
+  };
   const FIG_W = 900, FIG_H = 460;
   [ "chartYout", "chartFlowRatio", "chartTemp", "chartP", "chartV", "chartQ", "chartTw" ].forEach(id => {
     const inst = MP[id];
@@ -552,7 +708,7 @@ function generateFormattedReport() {
   const inp = rep.inputs;
   const mode = inp.simMode === "des" ? "Desorption" : "Adsorption";
   const IN = meta && out ? buildInsights(meta, out, mode, rep) : null;
-  let resultsHtml = '<p style="color:#8b949e">No simulation has been run yet for this configuration - this report covers the input setup only. Run a simulation and regenerate to include results.</p>';
+  let resultsHtml = '<p style="color:#475569">No simulation has been run yet for this configuration - this report covers the input setup only. Run a simulation and regenerate to include results.</p>';
   if (meta && out) {
     const mbRows1 = mkRow("Comp 1", "1", meta.mb1, meta.q1_eq_start, meta.q1_eq_end, meta.q1_init);
     const mbRows2 = mkRow(meta.trace2 ? "Comp 2 (trace feed - equilibrium deviation not assessed)" : "Comp 2", "2", meta.mb2, meta.q2_eq_start, meta.q2_eq_end, meta.q2_init);
@@ -591,11 +747,11 @@ function generateFormattedReport() {
   const extraCitation = !presetObj && isoCitation && !isoCitation.includes("Custom")
     ? `\n    <li>${escapeHtml(isoCitation)}</li>` : "";
   const refsList = [ ...new Set(refIds) ].map(id => `<li>${refHtml(id)}</li>`).join("\n    ") + extraCitation;
-  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Dynamic Column Breakthrough Report - ${caseName}</title>\n  <style>{{KATEX_CSS_PLACEHOLDER}}</style>\n<style>\n  .noteref { color:#0b6; text-decoration:none; font-weight:700; }
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Dynamic Column Breakthrough Report - ${caseName}</title>\n  <style>{{KATEX_CSS_PLACEHOLDER}}</style>\n<style>\n  .noteref { color:${RC.accent}; text-decoration:none; font-weight:700; }
   .noteref:hover { text-decoration:underline; }
   .mb-note { scroll-margin-top:12px; }
-  .mb-note:target { background:#eefaf5; border-left:3px solid #0b6; padding:6px 10px; }
-  body { font-family: Georgia, 'Times New Roman', serif; max-width: 980px; margin: 40px auto; padding: 0 24px; color:#1a1a1a; line-height:1.6; }\n  h1 { font-size: 24px; border-bottom: 3px solid #0d7a63; padding-bottom: 10px; letter-spacing:-0.2px; }\n  h2 { font-size: 17px; color: #0a5647; margin-top: 32px; border-bottom: 1px solid #d8e3df; padding-bottom: 4px; }\n  h3 { font-size: 14px; margin-top: 22px; color:#123; }\n  .pnote { font-size: 12px; color: #555; margin: 6px 0 10px; line-height:1.6; }\n  .eqbox { background:#f7faf9; border:1px solid #e2ebe8; border-left:3px solid #0d7a63; border-radius:4px; padding:4px 14px; margin:10px 0 12px; overflow-x:auto; }\n  .meta { color: #666; font-size: 13px; margin-bottom: 24px; }\n  table.rt { width:100%; border-collapse: collapse; margin: 10px 0 20px; font-size: 13px; }\n  table.rt th, table.rt td { border: 1px solid #ddd; padding: 6px 10px; text-align: left; }\n  table.rt th { background: #eef4f2; color:#0a5647; }\n  table.rt td:nth-child(2), table.rt td:nth-child(3) { font-family: 'Courier New', monospace; }\n  .chartgrid { display: block; margin: 18px 0; }\n  .chartcell { margin-bottom: 24px; }\n  .chartcell img { width: 100%; height: auto; display: block; border: 1px solid #ddd; border-radius: 4px; }\n  .chartcell .cap { font-size: 12px; color: #666; text-align: center; margin-top: 4px; }\n  .refs { font-size: 12.5px; }\n  .refs li { margin-bottom: 8px; }\n  .insight-note { font-size: 11.5px; color: #33403b; margin-top: 9px; line-height: 1.55; border-top: 1px dashed #d5e0dc; padding-top: 8px; text-align: justify; }\n  .insight-note b { color: #0a5647; }\n  .insight-summary { font-size: 13px; color: #1a1a1a; background: #f1f7f5; border-left: 3px solid #0d7a63; padding: 10px 14px; margin: 12px 0 20px; line-height: 1.6; }\n  .insight-summary b { color: #0a5647; }\n  .footer-note { margin-top: 40px; padding-top: 16px; border-top: 1px solid #ccc; font-size: 11px; color: #888; }\n  @media print { .no-print { display: none !important; } }\n  .katex { font-size: 1em; }\n  @media print { body { margin: 0.5in; max-width: none; padding: 0; }  h2 { break-after: avoid; } .chartcell { break-inside: avoid; } }\n</style></head>\n<body>\n  <div style="text-align:right" class="no-print"><button onclick="window.print()" style="padding:8px 16px;background:#0d7a63;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.2)">💾 Save as PDF</button></div>\n  <h1>Dynamic Column Breakthrough Simulation Report</h1>\n  <div class="meta">Case: <b>${caseName}</b>; generated ${dateStr}; mode: ${mode}</div>\n\n  <h2>1. Operating Conditions</h2>\n  <table class="rt">\n    <tr><th>Parameter</th><th>Value</th><th>Unit</th></tr>\n    <tr><td>Feed flow rate, \\(Q_{feed}\\)</td><td>${inp.flowInputMode === "v0" ? `set by \\(v_0\\) = ${inp.v0_input} m/s` : inp.Q_Feed}${meta && meta.Q_Feed && (inp.Q_unit || "SLPM") !== "SLPM" ? ` (= ${meta.Q_Feed.toPrecision(5)} SLPM)` : ""}</td><td>${inp.flowInputMode === "v0" ? "-" : qUnitLabel(inp.Q_unit || "SLPM") + (inp.Q_unit && Q_UNITS[inp.Q_unit] && Q_UNITS[inp.Q_unit].ref ? ` @ ${inp.Q_Tref} °C, ${inp.Q_Pref} atm` : "")}</td></tr>\n    <tr><td>Feed mole fraction, Comp 1</td><td>${inp.y_Feed}</td><td>-</td></tr>\n    <tr><td>Feed temperature</td><td>${inp.T_Feed}</td><td>°C</td></tr>\n    <tr><td>Feed pressure</td><td>${inp.P_Feed}</td><td>bar</td></tr>\n    <tr><td>Ambient temperature</td><td>${inp.T_ambient}</td><td>°C</td></tr>\n    <tr><td>Grid resolution, \\(N_{grid}\\)</td><td>${inp.N_grid}</td><td>-</td></tr>\n    <tr><td>Simulated duration</td><td>${inp.t_run}</td><td>s</td></tr>\n    <tr><td>Integrator</td><td>${meta && meta.solver ? meta.solver.label : "SUNDIALS CVODE"}${meta && meta.solver && meta.solver.fallback ? " <b>(fallback - the primary solver did not converge; this run is unconstrained, read the mass balance)</b>" : ""}</td><td>-</td></tr>\n  </table>\n\n  <h3>Column geometry &amp; thermal properties</h3>\n  <table class="rt">\n    <tr><th>Parameter</th><th>Value</th><th>Unit</th></tr>\n    <tr><td>Column length</td><td>${inp.L_column}</td><td>m</td></tr>\n    <tr><td>Column inner / outer radius</td><td>${inp.r_in} / ${inp.r_out}</td><td>m</td></tr>\n    <tr><td>Bed voidage / particle porosity</td><td>${inp.epsilon} / ${inp.epsilon_p}</td><td>-</td></tr>\n    <tr><td>Particle radius</td><td>${inp.r_p}</td><td>mm</td></tr>\n    <tr><td>Tortuosity</td><td>${inp.tort}</td><td>-</td></tr>\n    <tr><td>Particle density / adsorbent heat capacity</td><td>${inp.rho_s} / ${inp.Cp_s}</td><td>kg/m³ / J/(kg·K)</td></tr>\n    <tr><td>Gas heat capacity</td><td>${inp.Cp_gas}</td><td>J/(mol·K)</td></tr>\n    <tr><td>Gas viscosity</td><td>${inp.mu}</td><td>Pa·s</td></tr>\n    <tr><td>Effective gas thermal conductivity, \\(k_z\\)</td><td>${inp.k_z}</td><td>W/(m·K)</td></tr>\n    <tr><td>Heat transfer coeff., \\(h_{in}\\) / \\(h_{out}\\)</td><td>${inp.h_in} / ${inp.h_out}</td><td>W/(m²·K)</td></tr>\n    <tr><td>Wall density / heat capacity / conductivity</td><td>${inp.rho_w} / ${inp.Cp_w} / ${inp.k_w}</td><td>kg/m³, J/(kg·K), W/(m·K)</td></tr>\n    <tr><td>Gas pair (Fuller-Schettler-Giddings diffusivity)</td><td>${inp.gas1} / ${inp.gas2}</td><td>-</td></tr>\n    <tr><td>Axial dispersion correlation</td><td>${typeof DISP_MODELS !== "undefined" && DISP_MODELS[inp.dispModel] ? dispLabel(inp.dispModel, parseFloat(inp.DL_custom)) : (inp.dispModel || "-")}</td><td>-</td></tr>\n  </table>\n\n  <h2>2. Isotherm Model</h2>\n  <p style="font-size:13px">Parameter source: <b>${typeof PRESETS !== "undefined" && PRESETS[inp.presetSel] ? PRESETS[inp.presetSel].label : "user-entered (not a bundled preset)"}</b>${isoCitation ? " - " + isoCitation : ""}</p>\n  ${[ 1, 2 ].map(i => {
+  .mb-note:target { background:${RC.wash}; border-left:3px solid ${RC.accent}; padding:6px 10px; }
+  body { font-family: Georgia, 'Times New Roman', serif; max-width: 980px; margin: 40px auto; padding: 0 24px; color:#1a1a1a; line-height:1.6; }\n  h1 { font-size: 24px; border-bottom: 3px solid ${RC.accent}; padding-bottom: 10px; letter-spacing:-0.2px; }\n  h2 { font-size: 17px; color: ${RC.ink}; margin-top: 32px; border-bottom: 1px solid #dcdce6; padding-bottom: 4px; }\n  h3 { font-size: 14px; margin-top: 22px; color:#16161d; }\n  .pnote { font-size: 12px; color: #555; margin: 6px 0 10px; line-height:1.6; }\n  .eqbox { background:#f8f8fb; border:1px solid #e4e4ec; border-left:3px solid ${RC.accent}; border-radius:4px; padding:4px 14px; margin:10px 0 12px; overflow-x:auto; }\n  .meta { color: #666; font-size: 13px; margin-bottom: 24px; }\n  table.rt { width:100%; border-collapse: collapse; margin: 10px 0 20px; font-size: 13px; }\n  table.rt th, table.rt td { border: 1px solid #ddd; padding: 6px 10px; text-align: left; }\n  table.rt th { background: #efeff5; color:${RC.ink}; }\n  table.rt td:nth-child(2), table.rt td:nth-child(3) { font-family: 'Courier New', monospace; }\n  .chartgrid { display: block; margin: 18px 0; }\n  .chartcell { margin-bottom: 24px; }\n  .chartcell img { width: 100%; height: auto; display: block; border: 1px solid #ddd; border-radius: 4px; }\n  .chartcell .cap { font-size: 12px; color: #666; text-align: center; margin-top: 4px; }\n  .refs { font-size: 12.5px; }\n  .refs li { margin-bottom: 8px; }\n  .insight-note { font-size: 11.5px; color: #3a3a48; margin-top: 9px; line-height: 1.55; border-top: 1px dashed #dadae4; padding-top: 8px; text-align: justify; }\n  .insight-note b { color: ${RC.ink}; }\n  .insight-summary { font-size: 13px; color: #1a1a1a; background: #f3f3f9; border-left: 3px solid ${RC.accent}; padding: 10px 14px; margin: 12px 0 20px; line-height: 1.6; }\n  .insight-summary b { color: ${RC.ink}; }\n  .footer-note { margin-top: 40px; padding-top: 16px; border-top: 1px solid #ccc; font-size: 11px; color: #888; }\n  @media print { .no-print { display: none !important; } }\n  .katex { font-size: 1em; }\n  @media print { body { margin: 0.5in; max-width: none; padding: 0; }  h2 { break-after: avoid; } .chartcell { break-inside: avoid; } }\n</style></head>\n<body>\n  <div style="text-align:right" class="no-print"><button onclick="window.print()" style="padding:8px 16px;background:${RC.accent};color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.2)">💾 Save as PDF</button></div>\n  <h1>Dynamic Column Breakthrough Simulation Report</h1>\n  <div class="meta">Case: <b>${caseName}</b>; generated ${dateStr}; mode: ${mode}</div>\n\n  ${buildSummaryHtml(rep, meta, out, mode)}<h2>1. Operating Conditions</h2>\n  <table class="rt">\n    <tr><th>Parameter</th><th>Value</th><th>Unit</th></tr>\n    <tr><td>Feed flow rate, \\(Q_{feed}\\)</td><td>${inp.flowInputMode === "v0" ? `set by \\(v_0\\) = ${inp.v0_input} m/s` : inp.Q_Feed}${meta && meta.Q_Feed && (inp.Q_unit || "SLPM") !== "SLPM" ? ` (= ${meta.Q_Feed.toPrecision(5)} SLPM)` : ""}</td><td>${inp.flowInputMode === "v0" ? "-" : qUnitLabel(inp.Q_unit || "SLPM") + (inp.Q_unit && Q_UNITS[inp.Q_unit] && Q_UNITS[inp.Q_unit].ref ? ` @ ${inp.Q_Tref} °C, ${inp.Q_Pref} atm` : "")}</td></tr>\n    <tr><td>Feed mole fraction, Comp 1</td><td>${inp.y_Feed}</td><td>-</td></tr>\n    <tr><td>Feed temperature</td><td>${inp.T_Feed}</td><td>°C</td></tr>\n    <tr><td>Feed pressure</td><td>${inp.P_Feed}</td><td>bar</td></tr>\n    <tr><td>Ambient temperature</td><td>${inp.T_ambient}</td><td>°C</td></tr>\n    <tr><td>Grid resolution, \\(N_{grid}\\)</td><td>${inp.N_grid}</td><td>-</td></tr>\n    <tr><td>Simulated duration</td><td>${inp.t_run}</td><td>s</td></tr>\n    <tr><td>Integrator</td><td>${meta && meta.solver ? meta.solver.label : "SUNDIALS CVODE"}${meta && meta.solver && meta.solver.fallback ? " <b>(fallback - the primary solver did not converge; this run is unconstrained, read the mass balance)</b>" : ""}</td><td>-</td></tr>\n    <tr><td>Inlet boundary</td><td>${(meta && meta.inletBC ? meta.inletBC : inp.inletBC) === "molar" ? "molar flow fixed (mass-flow controller)" : "velocity fixed (Haghpanah 2013)"}</td><td>-</td></tr>\n    <tr><td>Thermal mode</td><td>${thermalModeLabel(meta && meta.thermalMode ? meta.thermalMode : inp.thermalMode)}</td><td>-</td></tr>\n  </table>\n\n  <h3>Column geometry &amp; thermal properties</h3>\n  <table class="rt">\n    <tr><th>Parameter</th><th>Value</th><th>Unit</th></tr>\n    <tr><td>Column length</td><td>${inp.L_column}</td><td>m</td></tr>\n    <tr><td>Column inner / outer radius</td><td>${inp.r_in} / ${inp.r_out}</td><td>m</td></tr>\n    <tr><td>Bed voidage / particle porosity</td><td>${inp.epsilon} / ${inp.epsilon_p}</td><td>-</td></tr>\n    <tr><td>Particle radius</td><td>${inp.r_p}</td><td>mm</td></tr>\n    <tr><td>Tortuosity</td><td>${inp.tort}</td><td>-</td></tr>\n    <tr><td>Particle density / adsorbent heat capacity</td><td>${inp.rho_s} / ${inp.Cp_s}</td><td>kg/m³ / J/(kg·K)</td></tr>\n    <tr><td>Gas heat capacity</td><td>${inp.Cp_gas}</td><td>J/(mol·K)</td></tr>\n    <tr><td>Gas viscosity</td><td>${inp.mu}</td><td>Pa·s</td></tr>\n    <tr><td>Effective gas thermal conductivity, \\(k_z\\)</td><td>${inp.k_z}</td><td>W/(m·K)</td></tr>\n    <tr><td>Heat transfer coeff., \\(h_{in}\\) / \\(h_{out}\\)</td><td>${inp.h_in} / ${inp.h_out}</td><td>W/(m²·K)</td></tr>\n    <tr><td>Wall density / heat capacity / conductivity</td><td>${inp.rho_w} / ${inp.Cp_w} / ${inp.k_w}</td><td>kg/m³, J/(kg·K), W/(m·K)</td></tr>\n    <tr><td>Gas pair (Fuller-Schettler-Giddings diffusivity)</td><td>${inp.gas1} / ${inp.gas2}</td><td>-</td></tr>\n    <tr><td>Molecular diffusivity \\(D_m\\)</td><td>${dmModeLabel(meta && meta.dmMode ? meta.dmMode : inp.dmMode, parseFloat(meta && meta.dmMode ? meta.Dm_custom : inp.Dm_custom))}</td><td>-</td></tr>\n    <tr><td>Axial dispersion correlation</td><td>${typeof DISP_MODELS !== "undefined" && DISP_MODELS[inp.dispModel] ? dispLabel(inp.dispModel, parseFloat(inp.DL_custom)) : (inp.dispModel || "-")}</td><td>-</td></tr>\n  </table>\n\n  <h2>2. Isotherm Model</h2>\n  <p style="font-size:13px">Parameter source: <b>${typeof PRESETS !== "undefined" && PRESETS[inp.presetSel] ? PRESETS[inp.presetSel].label : "user-entered (not a bundled preset)"}</b>${isoCitation ? " - " + isoCitation : ""}</p>\n  ${[ 1, 2 ].map(i => {
     const st = rep.compState[i];
     const schema = typeof MODELS !== "undefined" && MODELS[st.model] ? MODELS[st.model].schema : null;
     const rows = schema ? schema.map(f => {
@@ -618,7 +774,7 @@ function generateFormattedReport() {
       const C1 = P_Feed * y_Feed / (R_gas * T_Feed), C2 = P_Feed * (1 - y_Feed) / (R_gas * T_Feed);
       const g1 = document.getElementById("gas1").value, g2 = document.getElementById("gas2").value;
       const M1 = GASES[g1].mw, M2 = GASES[g2].mw;
-      const Dm = computeDm(T_Feed, P_Feed, M1, M2, GASES[g1].dv, GASES[g2].dv);
+      const Dm = feedDm(T_Feed, P_Feed, M1, M2, GASES[g1].dv, GASES[g2].dv);
       const rho_s = gv("rho_s"), Rp = gv("r_p") * 1e-3, eps_p = gv("epsilon_p"), tort = gv("tort"), mu = gv("mu");
       const v0 = currentV0(T_Feed, P_Feed);
       const r_pore = gv("r_pore");
@@ -672,7 +828,7 @@ function generateFormattedReport() {
       const eqOn = mtcMode === "constant" ? null : new Set(mtcMode === "combined" ? Object.keys(resFlags).filter(k => resFlags[k] && k !== "knudsen") : [ mtcMode === "macropore" ? "macro" : mtcMode === "micropore" ? "micro" : mtcMode ]);
       mtcHtml = chosenHtml + ldfSeriesEqHtml(eqOn, mtcMode === "constant");
     } catch (e) {
-      mtcHtml = `<p style="color:#8b949e">Mass transfer coefficient detail unavailable (${e.message}).</p>` + ldfSeriesEqHtml(null, false);
+      mtcHtml = `<p style="color:#475569">Mass transfer coefficient detail unavailable (${e.message}).</p>` + ldfSeriesEqHtml(null, false);
     }
     return mtcHtml;
   })()}\n  <p style="font-size:12.5px;color:#333">The overall LDF rate constant follows the resistances-in-series (Glueckauf) approximation shown above, where each term is the mass-transfer resistance of one transport step (external film around the\n    particle, diffusion through the macropores between crystals, and diffusion within the crystal\n    micropores), added in series because gas must cross all three in sequence to reach an adsorption\n    site. \\(q^*/c\\) converts the fluid-phase driving force the film and macropore steps see into the\n    equivalent adsorbed-phase driving force the LDF model tracks, since \\(q^*\\) (mol/kg adsorbent) is\n    normally far larger than \\(c\\) (mol/m³ gas) - this ratio weights the film and macropore\n    terms against the micropore term. \\(k_f\\) is the external film coefficient, \\(\\mathrm{Sh} = 2.0 + 1.1\\,\\mathrm{Sc}^{1/3}\\mathrm{Re}^{0.6}\\) for\n    \\(3 \\lt \\mathrm{Re} \\lt 10^4\\) (Wakao &amp; Funazkri 1978; Ruthven Eq. 7.16), whose calibration presumes \\(D_L\\)\n    is estimated consistently - Ruthven Eq. 7.11 for a strongly favourable isotherm, which is this app's default; \\(D_p\\) is the effective macropore diffusivity (molecular, optionally combined with\n    Knudsen diffusion via the Bosanquet equation); \\(D_c\\) is the micropore (intracrystalline)\n    diffusivity, entered directly per component since it is not predictable from first principles.</p>\n  <p style="font-size:12px;color:#666">Linear driving force (LDF) formulation per Ruthven (1984), Ch. 8 (Glueckauf approximation), with film/macropore/micropore resistance correlations as compiled in Wilkins, Rajendran &amp; Farooq (2021).</p>\n\n  <h2>4. Governing Equations</h2>
@@ -747,7 +903,7 @@ function generateFormattedReport() {
   ${meta ? `<h2>5. Computed Parameters</h2>\n  <table class="rt">\n    <tr><th>Parameter</th><th>Value</th><th>Unit</th><th>Definition</th></tr>\n    ${buildParamsRows(meta).slice(1).map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td style="font-size:11px;color:#666">${r[3]}</td></tr>`).join("")}\n  </table>` : ""}\n\n  <h2>6. Results</h2>\n  ${resultsHtml}\n  ${chartsHtml}\n\n  ${expData && expData.hasY && meta && out ? (() => {
     const rows = computeExpValidationRows(expData, out, meta);
     return `\n  <h2>8. Experimental validation</h2>\n  <p class="pnote">Units as read, converted to SLPM and °C: ${escapeHtml(expUnitsNote())}</p>\n  ${expMassBalanceReportHtml()}\n  <h3>Fit against the simulated curves</h3>\n  <p style="font-size:13px">Comparison against uploaded file: <b>${escapeHtml(expData.fileName)}</b> (${expData.t.length} rows), overlaid on the charts above.</p>\n  <table class="rt">\n    <tr><th>Quantity</th><th>RMSE</th><th>MAE</th><th>R²</th><th>N points</th></tr>\n    ${rows.map(([label, m]) => `<tr><td>${label}</td><td>${m.rmse.toFixed(4)}</td><td>${m.mae.toFixed(4)}</td><td>${m.r2 !== null ? m.r2.toFixed(4) : " - "}</td><td>${m.n}</td></tr>`).join("")}\n  </table>\n  <p style="font-size:12px;color:#666">RMSE and MAE are in the same units as the quantity itself (smaller = closer fit). R² of 1.0 is a perfect fit; 0 means the simulation explains no more of the experimental variation than its own mean would. ${rows.length === 0 ? "No overlapping, finite data points were found between the simulation and the uploaded file." : ""}</p>`;
-  })() : `\n  <h2>8. Experimental validation</h2>\n  ${expData && expData.hasY ? expMassBalanceReportHtml() : ""}\n  <p class="pnote">${expData && expData.hasY ? `Experimental data ("${escapeHtml(expData.fileName)}") is loaded, but no simulation has been run yet - fit metrics need both.` : "No experimental data was supplied for this case, so no measured-vs-simulated comparison is reported. Upload a measured breakthrough curve on the <b>Experimental validation</b> tab to have RMSE, MAE and R&sup2; reported here."}</p>`}\n\n  <h2>9. References</h2>\n  <ol class="refs">\n    ${refsList}\n  </ol>\n\n  <div class="footer-note">\n    Generated by the Dynamic Column Breakthrough Simulator, built by Muthukrishnan Anand and Claude. Licensed CC BY 4.0.\n    For educational use - outputs should always be validated against your own data and reviewed with engineering judgement\n    before use in any design or decision-making context.\n  </div>\n</body></html>`;
+  })() : `\n  <h2>8. Experimental validation</h2>\n  ${expData && expData.hasY ? expMassBalanceReportHtml() : ""}\n  <p class="pnote">${expData && expData.hasY ? `Experimental data ("${escapeHtml(expData.fileName)}") is loaded, but no simulation has been run yet - fit metrics need both.` : "No experimental data was supplied for this case, so no measured-vs-simulated comparison is reported. Upload a measured breakthrough curve on the <b>Experimental validation</b> tab to have RMSE, MAE and R&sup2; reported here."}</p>`}\n\n  <h2>9. References</h2>\n  <ol class="refs">\n    ${refsList}\n  </ol>\n\n  <div class="footer-note">\n    Generated by the Dynamic Column Breakthrough Simulator, built by Muthukrishnan Anand and Claude. Software MIT-licensed; documentation CC BY 4.0.\n    For educational use - outputs should always be validated against your own data and reviewed with engineering judgement\n    before use in any design or decision-making context.\n  </div>\n</body></html>`;
   /**
    * Returns cached KaTeX CSS with relative url() paths made absolute.
    *

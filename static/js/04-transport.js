@@ -12,7 +12,7 @@ const DISP_MODELS = {
                eq: "\\(\\gamma_1 = 20/\\varepsilon\\)" },
   edwards79: { name: "Edwards-Richardson", eqno: "Ruthven Eq. 7.9",
                label: "Edwards-Richardson, Ruthven Eq. 7.9",
-               eq: "resolves \\(1/Pe'\\) directly" },
+               eq: "\\(D_L = 0.73D_m + \\dfrac{0.5\\,v d_p}{1 + 9.49\\,D_m/(v d_p)}\\)" },
   wicke78:   { name: "Wicke",              eqno: "Ruthven Eq. 7.8",
                label: "Wicke, Ruthven Eq. 7.8",
                eq: "\\(\\gamma_1 = 0.45+0.55\\varepsilon\\)" },
@@ -58,11 +58,9 @@ function axialDispersion(model, Dm, v_int, dp, eps, mu, rho_g_mass) {
   if (model === "wicke78") return (0.45 + 0.55 * eps) * Dm + eddy;
   if (model === "wakao711") return 20 / eps * Dm + eddy;
   if (model === "edwards79") {
-    // Re uses superficial velocity eps*v_int, like other Ch.7 packed-bed correlations.
-    const Re = dp * rho_g_mass * Math.abs(eps * v_int) / mu;
-    const Sc = mu / (rho_g_mass * Dm + 1e-30);
-    const x = 0.73 / Math.max(Re * Sc, 1e-12);
-    return (x / (1 + 13 * x) + 0.5) * v_int * dp;
+    // Ruthven Eq. 7.9: gamma1 0.73, beta 13, Pe_inf 2; tends to 0.73*Dm as v -> 0.
+    const vd = Math.abs(v_int) * dp;
+    return 0.73 * Dm + 0.5 * vd * vd / (vd + 13 * 0.73 * Dm + 1e-300);
   }
   throw new Error(`Unknown dispModel '${model}'`);
 }
@@ -166,6 +164,36 @@ function computeDm(T_K, P_Pa, M1, M2, v1, v2) {
  * Outputs:
  *   Dk : number - Knudsen diffusivity [m²/s]
  */
+/**
+ * D_m the solver uses at feed conditions: Fuller, or the constant in dmMode 'custom' when it is valid.
+ * 'local' and 'feed' agree at feed T and P, so previews evaluated there need no other case.
+ *
+ * Inputs:
+ *   T_K, P_Pa, M1, M2, v1, v2 : as computeDm
+ * Outputs:
+ *   Dm : number - [m2/s]
+ */
+function feedDm(T_K, P_Pa, M1, M2, v1, v2) {
+  if (document.getElementById("dmMode")?.value === "custom") {
+    const v = parseFloat(document.getElementById("Dm_custom")?.value);
+    if (v >= 1e-9 && v <= 1e-2) return v;
+  }
+  return computeDm(T_K, P_Pa, M1, M2, v1, v2);
+}
+
+/**
+ * Fuller D_m at the feed T and P currently entered, ignoring dmMode (used to pre-fill the constant).
+ *
+ * Inputs:
+ *   none
+ * Outputs:
+ *   Dm : number - [m2/s]
+ */
+function fullerFeedDm() {
+  const g1 = GASES[document.getElementById("gas1").value], g2 = GASES[document.getElementById("gas2").value];
+  return computeDm(gv("T_Feed") + 273.15, gv("P_Feed") * 1e5, g1.mw, g2.mw, g1.dv, g2.dv);
+}
+
 function knudsenDm(T_K, M_g_per_mol, r_pore_nm) {
   const r_cm = r_pore_nm * 1e-7;
   return 9700 * r_cm * Math.sqrt(T_K / M_g_per_mol) * 1e-4;
@@ -216,9 +244,11 @@ function updateFullerPreview() {
   }
   const M1 = GASES[g1].mw, M2 = GASES[g2].mw, v1 = GASES[g1].dv, v2 = GASES[g2].dv;
   const T = gv("T_Feed") + T_std, P = gv("P_Feed") * 1e5;
-  const Dm = computeDm(T, P, M1, M2, v1, v2);
+  const DmF = computeDm(T, P, M1, M2, v1, v2);
+  const Dm = feedDm(T, P, M1, M2, v1, v2);
+  const dmm = document.getElementById("dmMode")?.value || "local";
   const C = 1.013e-2 * Math.sqrt(1 / M1 + 1 / M2) / Math.pow(Math.cbrt(v1) + Math.cbrt(v2), 2);
-  document.getElementById("fullerPreview").innerHTML = `\n    <div class="pv-row"><span>Fuller-Schettler-Giddings constant \\(C\\)</span><span>${C.toExponential(4)}</span></div>\n    <div class="pv-row"><span>\\(M_1\\) / \\(M_2\\) [g/mol]</span><span>${M1.toFixed(3)} / ${M2.toFixed(3)}</span></div>\n    <div class="pv-row"><span>\\(v_1\\) / \\(v_2\\) [-]</span><span>${v1} / ${v2}</span></div>\n    <div class="pv-row"><span>\\(D_m\\) @ feed</span><span>${Dm.toExponential(3)} m²/s</span></div>`;
+  document.getElementById("fullerPreview").innerHTML = `\n    <div class="pv-row"><span>Fuller-Schettler-Giddings constant \\(C\\)</span><span>${C.toExponential(4)}</span></div>\n    <div class="pv-row"><span>\\(M_1\\) / \\(M_2\\) [g/mol]</span><span>${M1.toFixed(3)} / ${M2.toFixed(3)}</span></div>\n    <div class="pv-row"><span>\\(v_1\\) / \\(v_2\\) [-]</span><span>${v1} / ${v2}</span></div>\n    <div class="pv-row"><span>Fuller \\(D_m\\) @ feed</span><span>${DmF.toExponential(3)} m²/s</span></div>` + (dmm === "custom" ? `\n    <div class="pv-row"><span>\\(D_m\\) used (constant)</span><span>${Dm.toExponential(3)} m²/s</span></div>` : "");
   renderMath(document.getElementById("fullerPreview"));
   updateMTCPreview();
 }
@@ -254,7 +284,9 @@ function setMTCMode(mode, el) {
   document.getElementById("knudsenToggleSolo").style.display = mode === "macropore" ? "block" : "none";
   document.getElementById("constantKLDF").style.display = mode === "constant" ? "block" : "none";
   document.getElementById("mtcResistanceParams").style.display = mode === "constant" ? "none" : "block";
+  if (mode === "constant" && typeof syncSameK === "function") syncSameK();
   updateMTCPreview();
+  if (typeof v5AlsoUsed === "function") v5AlsoUsed();
 }
 
 
@@ -423,4 +455,21 @@ function computeThermalChecks(inp) {
     Pr_air,
     h_out_pred
   };
+}
+
+/**
+ * Selects the inlet boundary condition: 'velocity' fixes v = v0 at the inlet face (Haghpanah et al. 2013),
+ * 'molar' fixes the molar inflow at Q_feed (mass-flow controller).
+ *
+ * Inputs:
+ *   bc : string - 'velocity' or 'molar'
+ * Outputs:
+ *   void
+ */
+function setInletBC(bc) {
+  const v = bc === "molar" ? "molar" : "velocity";
+  const el = document.getElementById("inletBC");
+  if (el) el.value = v;
+  document.querySelectorAll("#inletBCTabs .mtc-tab").forEach(t => t.classList.toggle("active", t.dataset.inlet === v));
+  if (typeof v5AlsoUsed === "function") { try { v5AlsoUsed(); } catch (e) { /* not ready */ } }
 }

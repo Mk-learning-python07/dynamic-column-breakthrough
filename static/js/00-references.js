@@ -3,7 +3,7 @@ const REFS = {
  "R01": {
   "text": "Ruthven, D. M. (1984). Principles of adsorption and adsorption processes. Wiley.",
   "html": "Ruthven, D. M. (1984). <i>Principles of adsorption and adsorption processes</i>. Wiley.",
-  "used": "Column mass/energy/momentum balances; all 'Ruthven Eq.' numbers; default axial dispersion D_L = 0.7D_m + 0.5v_0d_p (Eq 7.6) and Eqs 7.8/7.10; Knudsen + Bosanquet; LDF validity 1>β>0.5"
+  "used": "Column mass/energy/momentum balances; all 'Ruthven Eq.' numbers; default axial dispersion D_L = 0.7D_m + 0.5v_0d_p (Eq 7.6) and Eqs 7.8/7.10; Knudsen + Bosanquet; LDF validity 1>β>0.5; equilibrium breakthrough time t_bt (Eq 8.13); automatic run length: desorption characteristic speed at y1 = 0.01 % y_feed (Eq 8.10)"
  },
  "R02": {
   "text": "Wilkins, N. S., Rajendran, A., & Farooq, S. (2021). Dynamic column breakthrough experiments for measurement of adsorption equilibrium and kinetics. Adsorption, 27(3), 397–422. https://doi.org/10.1007/s10450-020-00269-6",
@@ -61,8 +61,8 @@ const REFS = {
   "used": "u_mf and fluidization margin (Computed params)"
  },
  "C08": {
-  "text": "Leva, M., & Grummer, M. (1948). Heat transfer to gases through packed tubes: Effect of particle characteristics. Industrial & Engineering Chemistry, 40(3), 415–419.",
-  "html": "Leva, M., &amp; Grummer, M. (1948). Heat transfer to gases through packed tubes: Effect of particle characteristics. <i>Industrial &amp; Engineering Chemistry, 40</i>(3), 415–419.",
+  "text": "Leva, M., & Grummer, M. (1948). Heat transfer to gases through packed tubes: Effect of particle characteristics. Industrial & Engineering Chemistry, 40(3), 415–419. https://doi.org/10.1021/ie50459a012",
+  "html": "Leva, M., &amp; Grummer, M. (1948). Heat transfer to gases through packed tubes: Effect of particle characteristics. <i>Industrial &amp; Engineering Chemistry, 40</i>(3), 415–419. <a href=\"https://doi.org/10.1021/ie50459a012\" target=\"_blank\" rel=\"noopener\">https://doi.org/10.1021/ie50459a012</a>",
   "used": "h_in in thermal Reality Check (Eq 27)"
  },
  "C09": {
@@ -83,7 +83,7 @@ const REFS = {
  "M01": {
   "text": "Haghpanah, R., Majumder, A., Nilam, R., Rajendran, A., Farooq, S., Karimi, I. A., & Amanullah, M. (2013). Multiobjective optimization of a four-step adsorption process for postcombustion CO₂ capture via finite volume simulation. Industrial & Engineering Chemistry Research, 52(11), 4249–4265. https://doi.org/10.1021/ie302658y",
   "html": "Haghpanah, R., Majumder, A., Nilam, R., Rajendran, A., Farooq, S., Karimi, I. A., &amp; Amanullah, M. (2013). Multiobjective optimization of a four-step adsorption process for postcombustion CO₂ capture via finite volume simulation. <i>Industrial &amp; Engineering Chemistry Research, 52</i>(11), 4249–4265. <a href=\"https://doi.org/10.1021/ie302658y\" target=\"_blank\" rel=\"noopener\">https://doi.org/10.1021/ie302658y</a>",
-  "used": "Zeolite 13X preset: bed/particle properties (Table 3)"
+  "used": "Zeolite 13X preset: bed/particle properties (Table 3), also the defaults for any value a preset's source does not give; velocity inlet boundary (Table 2, the 'Velocity' inlet option); 13X adiabatic validation case"
  },
  "M02": {
   "text": "Wilkins, N. S., & Rajendran, A. (2019). Measurement of competitive CO₂ and N₂ adsorption on Zeolite 13X for post-combustion CO₂ capture. Adsorption, 25(2), 115–133. https://doi.org/10.1007/s10450-018-00004-2",
@@ -98,12 +98,12 @@ const REFS = {
  "M04": {
   "text": "Dantas, T. L. P., Luna, F. M. T., Silva, I. J., Jr., Torres, A. E. B., de Azevedo, D. C. S., Rodrigues, A. E., & Moreira, R. F. P. M. (2011). Carbon dioxide–nitrogen separation through adsorption on activated carbon in a fixed bed. Chemical Engineering Journal, 169(1–3), 11–19. https://doi.org/10.1016/j.cej.2010.08.026",
   "html": "Dantas, T. L. P., Luna, F. M. T., Silva, I. J., Jr., Torres, A. E. B., de Azevedo, D. C. S., Rodrigues, A. E., &amp; Moreira, R. F. P. M. (2011). Carbon dioxide–nitrogen separation through adsorption on activated carbon in a fixed bed. <i>Chemical Engineering Journal, 169</i>(1–3), 11–19. <a href=\"https://doi.org/10.1016/j.cej.2010.08.026\" target=\"_blank\" rel=\"noopener\">https://doi.org/10.1016/j.cej.2010.08.026</a>",
-  "used": "Activated Carbon preset: Toth isotherms + bed properties (Tables 1, 8)"
+  "used": "Activated Carbon preset: Toth isotherms + bed properties (Tables 1, 8); k_z, h_in, h_out not given, 13X defaults used"
  },
  "M05": {
   "text": "Rajagopalan, A. K., Avila, A. M., & Rajendran, A. (2016). Do adsorbent screening metrics predict process performance? A process optimisation based study for post-combustion capture of CO₂. International Journal of Greenhouse Gas Control, 46, 76–85. https://doi.org/10.1016/j.ijggc.2015.12.033",
   "html": "Rajagopalan, A. K., Avila, A. M., &amp; Rajendran, A. (2016). Do adsorbent screening metrics predict process performance? A process optimisation based study for post-combustion capture of CO₂. <i>International Journal of Greenhouse Gas Control, 46</i>, 76–85. <a href=\"https://doi.org/10.1016/j.ijggc.2015.12.033\" target=\"_blank\" rel=\"noopener\">https://doi.org/10.1016/j.ijggc.2015.12.033</a>",
-  "used": "Mg-MOF-74 and UTSA-16 presets: isotherm parameters only"
+  "used": "Mg-MOF-74 and UTSA-16 presets: isotherm parameters only; bed, particle and heat-transfer values are 13X defaults"
  },
  "M06": {
   "text": "Nguyen, T. T. T., Lin, J.-B., Shimizu, G. K. H., & Rajendran, A. (2022). Separation of CO₂ and N₂ on a hydrophobic metal organic framework CALF-20. Chemical Engineering Journal, 442(Part 1), Article 136263. https://doi.org/10.1016/j.cej.2022.136263",
@@ -113,7 +113,7 @@ const REFS = {
  "N01": {
   "text": "Hindmarsh, A. C., Brown, P. N., Grant, K. E., Lee, S. L., Serban, R., Shumaker, D. E., & Woodward, C. S. (2005). SUNDIALS: Suite of nonlinear and differential/algebraic equation solvers. ACM Transactions on Mathematical Software, 31(3), 363–396. https://doi.org/10.1145/1089014.1089020",
   "html": "Hindmarsh, A. C., Brown, P. N., Grant, K. E., Lee, S. L., Serban, R., Shumaker, D. E., &amp; Woodward, C. S. (2005). SUNDIALS: Suite of nonlinear and differential/algebraic equation solvers. <i>ACM Transactions on Mathematical Software, 31</i>(3), 363–396. <a href=\"https://doi.org/10.1145/1089014.1089020\" target=\"_blank\" rel=\"noopener\">https://doi.org/10.1145/1089014.1089020</a>",
-  "used": "SUNDIALS CVODE (primary integrator)"
+  "used": "SUNDIALS CVODE (the integrator of both engines); stability-limit detection on the C engine; stall restart with a capped BDF order on both"
  },
  "N02": {
   "text": "Gardner, D. J., Reynolds, D. R., Woodward, C. S., & Balos, C. J. (2022). Enabling new flexibility in the SUNDIALS suite of nonlinear and differential/algebraic equation solvers. ACM Transactions on Mathematical Software, 48(3), Article 31. https://doi.org/10.1145/3539801",
@@ -123,7 +123,7 @@ const REFS = {
  "N03": {
   "text": "Demmel, J. W., Gilbert, J. R., & Li, X. S. (1999). An asynchronous parallel supernodal algorithm for sparse Gaussian elimination. SIAM Journal on Matrix Analysis and Applications, 20(4), 915–952. https://doi.org/10.1137/S0895479897317685",
   "html": "Demmel, J. W., Gilbert, J. R., &amp; Li, X. S. (1999). An asynchronous parallel supernodal algorithm for sparse Gaussian elimination. <i>SIAM Journal on Matrix Analysis and Applications, 20</i>(4), 915–952. <a href=\"https://doi.org/10.1137/S0895479897317685\" target=\"_blank\" rel=\"noopener\">https://doi.org/10.1137/S0895479897317685</a>",
-  "used": "SuperLU_MT sparse linear solver inside CVODE"
+  "used": "SuperLU_MT sparse linear solver inside CVODE (Python engine)"
  },
  "N04": {
   "text": "Randall, C. R. (2024). scikit-SUNDAE: Python bindings to SUNDIALS differential algebraic equation solvers [Computer software] (SWR-24-137). https://github.com/NatLabRockies/scikit-sundae https://pypi.org/project/scikit-sundae/",
