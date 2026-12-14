@@ -16,7 +16,10 @@ Five modes are available:
 | **Film** | External film resistance alone, with $`k_f`$ from Wakao & Funazkri (1978) |
 | **Micropore** | Intracrystalline diffusion alone, with $`D_c`$ specified per component |
 | **Combined** | Any combination of film, macropore (with optional Knudsen) and micropore resistances, each selected individually |
-| **Constant k** | A previously fitted LDF constant entered directly, bypassing all diffusivity estimates |
+| **Constant k** | A previously fitted LDF constant entered directly, bypassing all diffusivity estimates. A value is required for both components; *Same k for both components* copies Component 1's |
+
+Basic mode offers Macropore (the preset's estimate) and Constant k; the other
+modes are in Advanced.
 
 The crystal radius $`r_c`$ is a property of the adsorbent rather than of the gas,
 so a single value applies to both components; only the micropore diffusivity
@@ -29,7 +32,9 @@ $`3<Re<10^4`$; outside that range the film coefficient is an extrapolation.
 
 The molecular diffusivity is estimated for the selected gas pair with the
 Fuller–Schettler–Giddings correlation and previewed live in the Mass transfer
-step. A **Reality Check** panel compares your $`h_{in}`$, $`h_{out}`$ and $`k_z`$ with
+step: by default once at the feed temperature and pressure, or as a constant you
+enter, or per cell at the local conditions (see [The Model](The-Model#axial-dispersion)).
+A **Reality Check** panel (Advanced, Heat transfer step) compares your $`h_{in}`$, $`h_{out}`$ and $`k_z`$ with
 three published correlations (Leva & Grummer 1948; Yagi & Kunii 1957; Sieder &
 Tate 1936), providing an independent check on fitted heat-transfer
 coefficients.

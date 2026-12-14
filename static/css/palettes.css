@@ -1,0 +1,436 @@
+/* =========================================================================
+   palettes.css - colour architecture (v6)
+   Loaded last. Defines semantic tokens, four palettes x light/dark, and maps
+   the app's legacy tokens (--bg, --panel, --text, --c1 ...) onto them, so every
+   rule in app.css / v5.css follows the selected palette without edits.
+
+   <html data-theme="light|dark" data-palette="original|crisp|process|monograph|slate|greengold|access">
+   Default: original (Ink and Indigo), the highest on the scoring rubric (8.21).
+
+   Tuned 2026-12 to fixed targets, all 8 combinations (WCAG 2.x ratio,
+   OKLab distance):
+     layers   card/page >= 1.20, sub-panel/card >= 1.12, divider >= 1.45,
+              control outline >= 3.4, toolbar edge >= 1.8
+     text     primary 13.5-15.5 (no glare), secondary >= 7.0, muted >= 5.5
+              on every surface
+     accent   >= 4.6 as text, button label >= 4.6, and at least dE 10 from
+              every chart trace and dE 12 from every status colour, so a
+              highlighted control never reads as a data series or a warning.
+              Hue, lightness and chroma move as little as possible from the
+              palette's original accent (search in OKLCH).
+   Chart traces are shared by all four palettes: the temperature set (three
+   fixed probes plus the custom probe, trace-6 indigo / periwinkle) passes
+   CVD separation in both modes; the light ochre (trace-5) is close to
+   vermilion (trace-2) but the two never share a chart. Exports always use
+   the --report-* set on white.
+   ========================================================================= */
+
+:root {
+  --bg-terminal: #111827;   --text-terminal: #E2E8F0;
+
+  --status-danger: #DC2626;          --status-danger-bg: #FEE2E2;    --status-danger-text: #991B1B;
+  --status-warning-border: #F59E0B;  --status-warning-bg: #FEF3C7;   --status-warning-text: #92400E;
+  --status-success-border: #22C55E;  --status-success-bg: #DCFCE7;   --status-success-text: #166534;
+
+  /* Publication-grade traces: light mode and ALL exports */
+  --report-chart-bg: #FFFFFF;  --report-chart-grid: #E2E8F0;  --report-chart-axis: #334155;  --report-chart-guide: #64748B;
+  --chart-reference: var(--text-muted);   /* feed / ambient / target lines */
+  --report-trace-1: #005AB5;   /* comp 1, deep blue */
+  --report-trace-2: #D55E00;   /* comp 2, vermilion */
+  --report-trace-3: #008856;   /* T @ z/L 0.25, teal-green */
+  --report-trace-4: #882255;   /* T @ z/L 0.50, wine */
+  --report-trace-5: #B45309;   /* T @ z/L 0.75 and custom probe, ochre */
+  --report-trace-6: #5B4BB0;   /* T @ custom probe, indigo */
+  --report-measured: #0F172A;  /* experimental points */
+  --report-accent: #1E3A8A;  --report-ink: #1E293B;  --report-wash: #EFF6FF;   /* report HTML */
+
+  --chart-bg: var(--report-chart-bg);   --chart-grid: var(--report-chart-grid);  --chart-axis: var(--report-chart-axis);
+  --trace-1: var(--report-trace-1);  --trace-2: var(--report-trace-2);  --trace-3: var(--report-trace-3);
+  --trace-4: var(--report-trace-4);  --trace-5: var(--report-trace-5);  --trace-6: var(--report-trace-6);
+  --trace-measured: var(--report-measured);
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-elevated: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+[data-theme="dark"] {
+  --bg-terminal: #070A10;   --text-terminal: #CBD5E1;
+
+  --status-danger: #F87171;          --status-danger-bg: #2D1215;    --status-danger-text: #FCA5A5;
+  --status-warning-border: #B45309;  --status-warning-bg: #2B2111;   --status-warning-text: #FCD34D;
+  --status-success-border: #15803D;  --status-success-bg: #0F291E;   --status-success-text: #4ADE80;
+
+  /* Screen only; exports keep the --report-* set */
+  --chart-bg: var(--bg-surface);  --chart-grid: var(--border-subtle);  --chart-axis: var(--text-secondary);
+  --trace-1: #38BDF8;  --trace-2: #FB923C;  --trace-3: #34D399;
+  --trace-4: #E879F9;  --trace-5: #FACC15;  --trace-6: #B6C9FF;  --trace-measured: #F8FAFC;
+
+  --shadow-card: none;
+  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* ---- PRECISION LAB SLATE (cool slate + cobalt) ---- */
+[data-palette="slate"] {
+  --bg-canvas: #E8EAED;  --bg-surface: #FFFFFF;  --bg-elevated: #FFFFFF;
+  --bg-subtle: #EBF0F5;  --text-primary: #0F172A;  --text-secondary: #404E61;
+  --text-muted: #4E5D74;  --border-subtle: #D0D6DE;  --border-strong: #728296;
+  --focus-ring: #052BB6;  --accent-primary: #052BB6;  --accent-hover: #010DA2;
+  --accent-fg: #FFFFFF;  --accent-subtle-bg: #E1E6F6;  --tool-bg: #F0F4F8;
+  --tool-border: #B8C2CD;  --tool-text: #334155;
+}
+[data-palette="slate"][data-theme="dark"] {
+  --bg-canvas: #0B0F17;  --bg-surface: #1B222E;  --bg-elevated: #222B3C;
+  --bg-subtle: #232B3C;  --text-primary: #F4FBFF;  --text-secondary: #AAB8CE;
+  --text-muted: #94A3BD;  --border-subtle: #384559;  --border-strong: #6A7D9E;
+  --focus-ring: #5796EC;  --accent-primary: #5796EC;  --accent-hover: #69A9FF;
+  --accent-fg: #0B0F17;  --accent-subtle-bg: #223045;  --tool-bg: #232A36;
+  --tool-border: #3D4B60;  --tool-text: #CBD5E1;
+}
+
+/* ---- ACADEMIC MONOGRAPH (warm stone + deep teal) ---- */
+[data-palette="monograph"] {
+  --bg-canvas: #ECEAE5;  --bg-surface: #FFFFFF;  --bg-elevated: #FFFFFF;
+  --bg-subtle: #ECE9E1;  --text-primary: #1C1917;  --text-secondary: #504C48;
+  --text-muted: #615B56;  --border-subtle: #D7D5D4;  --border-strong: #817B78;
+  --focus-ring: #107284;  --accent-primary: #107284;  --accent-hover: #006172;
+  --accent-fg: #FFFFFF;  --accent-subtle-bg: #E2EEF0;  --tool-bg: #F5F3EE;
+  --tool-border: #C3C0BA;  --tool-text: #44403C;
+}
+[data-palette="monograph"][data-theme="dark"] {
+  --bg-canvas: #141311;  --bg-surface: #272522;  --bg-elevated: #302E2B;
+  --bg-subtle: #312E2A;  --text-primary: #FFFFFF;  --text-secondary: #C0BAB1;
+  --text-muted: #ACA59B;  --border-subtle: #4B4741;  --border-strong: #867F77;
+  --focus-ring: #00B29E;  --accent-primary: #00B29E;  --accent-hover: #32C5B1;
+  --accent-fg: #141311;  --accent-subtle-bg: #223631;  --tool-bg: #2F2D2A;
+  --tool-border: #524C43;  --tool-text: #E7E5E4;
+}
+
+/* ---- PROCESS CONTROL (cool graphite + petrol cyan) ---- */
+[data-palette="process"] {
+  --bg-canvas: #E8EAEB;  --bg-surface: #FFFFFF;  --bg-elevated: #FFFFFF;
+  --bg-subtle: #E6ECEE;  --text-primary: #11181C;  --text-secondary: #404F57;
+  --text-muted: #505E66;  --border-subtle: #D0D7DA;  --border-strong: #6F8088;
+  --focus-ring: #06718D;  --accent-primary: #06718D;  --accent-hover: #005F7B;
+  --accent-fg: #FFFFFF;  --accent-subtle-bg: #E1EEF1;  --tool-bg: #EDF2F4;
+  --tool-border: #B5C3C8;  --tool-text: #2C3D45;
+}
+[data-palette="process"][data-theme="dark"] {
+  --bg-canvas: #0E1315;  --bg-surface: #1E2528;  --bg-elevated: #252F33;
+  --bg-subtle: #252E32;  --text-primary: #F7FFFF;  --text-secondary: #A8BDC5;
+  --text-muted: #93A8B2;  --border-subtle: #3B494E;  --border-strong: #6D828C;
+  --focus-ring: #91D0DD;  --accent-primary: #91D0DD;  --accent-hover: #A4E4F1;
+  --accent-fg: #0E1315;  --accent-subtle-bg: #2C3A3E;  --tool-bg: #262D30;
+  --tool-border: #3E4F57;  --tool-text: #D0DFE5;
+}
+
+/* ---- HIGH-CONTRAST CRISP (zinc + royal indigo) ---- */
+[data-palette="crisp"] {
+  --bg-canvas: #E9EAEB;  --bg-surface: #FFFFFF;  --bg-elevated: #FFFFFF;
+  --bg-subtle: #EFEFF1;  --text-primary: #131315;  --text-secondary: #3F3F46;
+  --text-muted: #5B5B64;  --border-subtle: #D6D6D9;  --border-strong: #808089;
+  --focus-ring: #3B2ABD;  --accent-primary: #3B2ABD;  --accent-hover: #2F0BA9;
+  --accent-fg: #FFFFFF;  --accent-subtle-bg: #E7E5F7;  --tool-bg: #F3F3F4;
+  --tool-border: #C0C0C4;  --tool-text: #27272A;
+}
+[data-palette="crisp"][data-theme="dark"] {
+  --bg-canvas: #0C0C0E;  --bg-surface: #202023;  --bg-elevated: #29292C;
+  --bg-subtle: #29292C;  --text-primary: #FAFAFA;  --text-secondary: #B4B4BD;
+  --text-muted: #9F9FA8;  --border-subtle: #424246;  --border-strong: #7A7A81;
+  --focus-ring: #818CF8;  --accent-primary: #818CF8;  --accent-hover: #939FFF;
+  --accent-fg: #0C0C0E;  --accent-subtle-bg: #2C2D3D;  --tool-bg: #28282B;
+  --tool-border: #494950;  --tool-text: #E4E4E7;
+}
+
+/* ---- ACCESSIBLE (colour-blind safe, low vision) ----
+   Colour is never the only cue. Every text tier meets WCAG AAA (7:1) on
+   every surface; outlines and dividers are strong enough to read without
+   colour; selected chips carry a check mark, active tabs an underline,
+   links are underlined, focus is a thick two-tone ring, motion is off.
+   Charts: Okabe-Ito blue and vermilion/orange for the two components; the
+   four temperature series were chosen by search for the widest separation
+   under protan, deutan and tritan simulation (min dE 18.6 light, 17.1
+   dark; the target is 8) while staying >= 18 from both component colours.
+   On top of colour each series has its own line style and each measured
+   series its own marker shape (09-plot-engine.js A11Y_STYLE).
+   Measured: text primary 15.7 / 12.5, secondary 11.6 / 10.3, muted
+   9.1 / 8.5, outlines 7.6 / 5.9, accent as text 10.1 / 9.2, status text
+   >= 7.2 on every surface and >= 8.1 on its chip (light / dark). */
+[data-palette="access"] {
+  --report-trace-1: #0072B2;  --report-trace-2: #D55E00;  --report-trace-3: #589A28;
+  --report-trace-4: #A64BA0;  --report-trace-5: #2D5A04;  --report-trace-6: #1A1A1A;  --report-measured: #0A0A0B;
+  --bg-canvas: #E3E5E9;  --bg-surface: #FFFFFF;  --bg-elevated: #FFFFFF;
+  --bg-subtle: #EDEFF2;  --text-primary: #0A0A0B;  --text-secondary: #25292F;
+  --text-muted: #353A42;  --border-subtle: #8E95A0;  --border-strong: #3F4650;
+  --focus-ring: #331590;  --accent-primary: #331590;  --accent-hover: #27007D;
+  --accent-fg: #FFFFFF;  --accent-subtle-bg: #E7E3F2;  --tool-bg: #F1F2F4;
+  --tool-border: #5B626C;  --tool-text: #0F1115;
+  --trace-1: #0072B2;  --trace-2: #D55E00;  --trace-3: #589A28;
+  --trace-4: #A64BA0;  --trace-5: #2D5A04;  --trace-6: #1A1A1A;  --trace-measured: #0A0A0B;
+  --status-success-text: #14532D;  --status-warning-text: #78350F;  --status-danger-text: #7F1D1D;  --status-danger: #B91C1C;
+  --chart-reference: #7A818C;
+}
+[data-palette="access"][data-theme="dark"] {
+  --bg-canvas: #0E0F11;  --bg-surface: #212429;  --bg-elevated: #2C3037;
+  --bg-subtle: #2C3037;  --text-primary: #F7F8F9;  --text-secondary: #E0E3E7;
+  --text-muted: #CBD0D6;  --border-subtle: #646B76;  --border-strong: #A7AEB8;
+  --focus-ring: #18EDFF;  --accent-primary: #18EDFF;  --accent-hover: #3FFEFF;
+  --accent-fg: #0E0F11;  --accent-subtle-bg: #203C43;  --tool-bg: #2C3037;
+  --tool-border: #8E95A0;  --tool-text: #F3F4F6;
+  --trace-1: #56B4E9;  --trace-2: #E69F00;  --trace-3: #5FD37F;
+  --trace-4: #DE96FD;  --trace-5: #C6589C;  --trace-6: #FFFFFF;  --trace-measured: #F7F8F9;
+  --status-success-text: #86EFAC;  --status-warning-text: #FDE68A;  --status-danger-text: #FECACA;  --status-danger: #F87171;
+  --chart-reference: #959CA7;
+}
+
+:root[data-palette="access"] a:not([class]) { color: var(--accent-primary); }
+:root[data-palette="access"][data-theme] .logs-full .logtime { color: #B8C4D3; }
+:root[data-palette="access"] a,
+:root[data-palette="access"] .linkbtn { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1.5px; }
+:root[data-palette="access"] :focus-visible {
+  outline: 3px solid var(--focus-ring) !important; outline-offset: 2px !important;
+  box-shadow: 0 0 0 6px var(--bg-surface) !important;
+}
+:root[data-palette="access"] .v5-chips .chip[aria-pressed="true"]::before { content: "\2713\00a0"; }
+:root[data-palette="access"] .v5-chips .chip { border-width: 1.5px; border-color: var(--border-strong); }
+:root[data-palette="access"] .seg button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
+:root[data-palette="access"] .tab.active,
+:root[data-palette="access"] .mtc-tab.active,
+:root[data-palette="access"] .disp-opt.on { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 3px; }
+:root[data-palette="access"] .res-table { font-size: 14px; }
+:root[data-palette="access"] *,
+:root[data-palette="access"] *::before,
+:root[data-palette="access"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+
+/* ---- INK AND INDIGO (the v6 scheme before the palette work) ----
+   Keeps its own token values from app.css / v5.css: the legacy map below is
+   skipped for it, and the semantic names point back at the legacy tokens so
+   the toolbars, ink rule and chart roles still resolve. */
+[data-palette="original"], [data-palette="greengold"] {
+  --bg-canvas: var(--bg);  --bg-surface: var(--panel);  --bg-elevated: var(--panel-2);  --bg-subtle: var(--panel-2);
+  --text-primary: var(--text);  --text-secondary: var(--muted);  --text-muted: var(--faint);
+  --border-subtle: var(--border);  --border-strong: var(--line-lit);
+  --focus-ring: var(--accent);  --accent-primary: var(--accent);  --accent-hover: var(--accent2);
+  --accent-fg: var(--on-accent);  --accent-subtle-bg: var(--accent-wash);
+  --tool-bg: var(--panel-2);  --tool-border: var(--border);  --tool-text: var(--muted);
+}
+[data-palette="original"][data-theme="light"] {
+  --trace-1: #0068A6;  --trace-2: #B84D00;  --trace-3: #007556;
+  --trace-4: #8A6200;  --trace-5: #9C3F80;  --trace-6: #6E36A6;  --trace-measured: #0D0F1C;
+}
+[data-palette="original"][data-theme="dark"] {
+  --trace-1: #5EBDF0;  --trace-2: #F59255;  --trace-3: #4FD3AB;
+  --trace-4: #F0C14E;  --trace-5: #EE9BCF;  --trace-6: #CDB0F8;  --trace-measured: #F8F9FD;
+}
+
+/* ---- GREEN AND GOLD (the scheme 2026.09v5 shipped with) ----
+   v5's full token cascade (app.css + v5.css at tag v2026.09v5), copied
+   verbatim, and v5's chart colours from its plot engine. Not tuned: it is
+   kept as it was released. Measured on the same rubric: 6.66 overall
+   (cards/page 1.09, sage accent dE 5.4 from the z/L 0.25 green in dark). */
+:root[data-palette="greengold"]:not([data-theme="light"]) {
+  --accent: #86CC9A;  --accent-dim: rgba(134,204,154,.12);  --accent-ring: rgba(134,204,154,.40);
+  --accent-ring-strong: rgba(134,204,154,.55);  --accent-wash: rgba(134,204,154,.16);  --accent-wash-2: rgba(134,204,154,.08);
+  --accent-wash-hi: rgba(134,204,154,.24);  --accent-wash-hi-2: rgba(134,204,154,.12);  --accent2: #A3DBB3;
+  --bg: #0D1310;  --border: #243029;  --c1: #56B4E9;
+  --c2: #F0894A;  --chart-edge: #243029;  --chart-fg: #A7B6AB;
+  --chart-guide: #62786A;  --chart-halo: #151D18;  --danger-edge: rgba(242,140,98,.36);
+  --danger-wash: rgba(242,140,98,.13);  --err: #F28C62;  --faint: #86968B;
+  --glow: rgba(134,204,154,.16);  --glow-strong: rgba(134,204,154,.24);  --gold: #F2CD00;
+  --gold-wash: rgba(242,205,0,.14);  --green: #45C29E;  --grid: #1F2A23;
+  --header-bg: rgba(21,29,24,.94);  --indigo: #A3A8FF;  --indigo-wash: rgba(163,168,255,.12);
+  --input-bg: #0A0F0C;  --line-lit: #62786A;  --logo-grad-end: #5FAE78;
+  --logo-shadow-1: rgba(69,211,180,0.15);  --logo-shadow-2: rgba(69,211,180,0.25);  --muted: #A7B6AB;
+  --note-flash: rgba(242,205,0,.28);  --ok: #45C29E;  --ok-edge: rgba(69,194,158,.34);
+  --ok-wash: rgba(69,194,158,.12);  --on-accent: #0D1310;  --on-gold: #1A1F12;
+  --orange: #E8B83A;  --page-grad-1: transparent;  --page-grad-2: transparent;
+  --panel: #151D18;  --panel-2: #111814;  --purple: #A3A8FF;
+  --red: #F28C62;  --shadow: 0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);  --shimmer: rgba(134,204,154,.08);
+  --statusbar-bg: rgba(21,29,24,.96);  --t1: #45C9A2;  --t2: #E8B83A;
+  --t3: #E592C6;  --t4: #A3A8FF;  --tabbar-bg: transparent;
+  --text: #E4ECE6;  --tooltip-bg: rgba(21,29,24,.98);  --tour-glow: rgba(242,205,0,.45);
+  --warn: #E8B83A;  --warn-edge: rgba(232,184,58,.34);  --warn-wash: rgba(232,184,58,.13);
+  color-scheme: dark;
+}
+:root[data-palette="greengold"][data-theme="light"] {
+  --accent: #275D38;  --accent-dim: rgba(39,93,56,.09);  --accent-ring: rgba(39,93,56,.35);
+  --accent-ring-strong: rgba(39,93,56,.5);  --accent-wash: rgba(39,93,56,.12);  --accent-wash-2: rgba(39,93,56,.05);
+  --accent-wash-hi: rgba(39,93,56,.18);  --accent-wash-hi-2: rgba(39,93,56,.09);  --accent2: #1E4A2C;
+  --bg: #F4F6F3;  --border: #D5DDD5;  --c1: #0072B2;
+  --c2: #C75300;  --chart-edge: #D5DDD5;  --chart-fg: #46564B;
+  --chart-guide: #7F8F83;  --chart-halo: #FFFFFF;  --danger-edge: rgba(185,60,11,.32);
+  --danger-wash: rgba(185,60,11,.10);  --err: #B93C0B;  --faint: #5E6D62;
+  --glow: rgba(39,93,56,.12);  --glow-strong: rgba(39,93,56,.18);  --gold: #F2CD00;
+  --gold-wash: rgba(242,205,0,.22);  --green: #0B7A5E;  --grid: #E3E8E3;
+  --header-bg: rgba(255,255,255,.94);  --indigo: #4B4FC9;  --indigo-wash: rgba(75,79,201,.10);
+  --input-bg: #FFFFFF;  --line-lit: #7F8F83;  --logo-grad-end: #1E4A2C;
+  --logo-shadow-1: rgba(11,116,96,0.18);  --logo-shadow-2: rgba(11,116,96,0.22);  --muted: #46564B;
+  --note-flash: rgba(11,116,96,0.22);  --ok: #0B7A5E;  --ok-edge: rgba(11,122,94,.32);
+  --ok-wash: rgba(11,122,94,.10);  --on-accent: #FFFFFF;  --on-gold: #1A1F12;
+  --orange: #8F6200;  --page-grad-1: rgba(11,116,96,0.045);  --page-grad-2: rgba(11,116,96,0.03);
+  --panel: #FFFFFF;  --panel-2: #ECF0EB;  --purple: #4B4FC9;
+  --red: #B93C0B;  --shadow: 0 1px 2px rgba(21,32,26,.06),0 4px 16px rgba(21,32,26,.05);  --shimmer: rgba(39,93,56,.06);
+  --statusbar-bg: rgba(255,255,255,.96);  --t1: #00805E;  --t2: #9A6E00;
+  --t3: #A8478A;  --t4: #4B4FC9;  --tabbar-bg: rgba(255,255,255,0.94);
+  --text: #15201A;  --tooltip-bg: rgba(255,255,255,.98);  --tour-glow: rgba(11,116,96,0.28);
+  --warn: #8F6200;  --warn-edge: rgba(143,98,0,.32);  --warn-wash: rgba(224,168,0,.16);
+  color-scheme: light;
+}
+/* v5 shipped dark text on its light-mode amber warning flag (3.1:1, below
+   AA). Colours unchanged; only that text turns white (5.4:1). */
+:root[data-palette="greengold"][data-theme="light"] .flag.warn { color: #FFFFFF; }
+[data-palette="greengold"][data-theme="dark"] {
+  --trace-1: #56B4E9;  --trace-2: #F0894A;  --trace-3: #45C9A2;
+  --trace-4: #E8B83A;  --trace-5: #E592C6;  --trace-6: #A3A8FF;  --trace-measured: #E2EFEB;
+}
+[data-palette="greengold"][data-theme="light"] {
+  --trace-1: #0072B2;  --trace-2: #C75300;  --trace-3: #00805E;
+  --trace-4: #9A6E00;  --trace-5: #A8478A;  --trace-6: #4B4FC9;  --trace-measured: #0E1A17;
+}
+
+
+/* ---- REPORT / EXPORT COLOURS PER PALETTE ----
+   Exports (chart PNGs and the HTML report) always use the palette's LIGHT
+   values on white, whatever mode the screen is in. No theme qualifier, so
+   these hold in dark mode too. */
+[data-palette="slate"][data-palette] {
+  --report-accent: #052BB6;  --report-ink: #0F172A;  --report-wash: #E6EAF8;
+  --report-chart-axis: #404E61;  --report-chart-guide: #4E5D74;
+}
+[data-palette="monograph"][data-palette] {
+  --report-accent: #107284;  --report-ink: #1C1917;  --report-wash: #E7F1F3;
+  --report-chart-axis: #504C48;  --report-chart-guide: #615B56;
+}
+[data-palette="process"][data-palette] {
+  --report-accent: #06718D;  --report-ink: #11181C;  --report-wash: #E6F1F4;
+  --report-chart-axis: #404F57;  --report-chart-guide: #505E66;
+}
+[data-palette="crisp"][data-palette] {
+  --report-accent: #3B2ABD;  --report-ink: #131315;  --report-wash: #EBEAF8;
+  --report-chart-axis: #3F3F46;  --report-chart-guide: #5B5B64;
+}
+[data-palette="original"][data-palette] {
+  --report-accent: #3328B8;  --report-ink: #0D0F1C;  --report-wash: #EBEAF8;
+  --report-chart-axis: #383C52;  --report-chart-guide: #4F5369;  --report-trace-1: #0068A6;
+  --report-trace-2: #B84D00;  --report-trace-3: #007556;  --report-trace-4: #8A6200;
+  --report-trace-5: #9C3F80;  --report-trace-6: #6E36A6;  --report-measured: #0D0F1C;
+}
+[data-palette="greengold"][data-palette] {
+  --report-accent: #275D38;  --report-ink: #15201A;  --report-wash: #E9EFEB;
+  --report-chart-axis: #46564B;  --report-chart-guide: #5E6D62;  --report-trace-1: #0072B2;
+  --report-trace-2: #C75300;  --report-trace-3: #00805E;  --report-trace-4: #9A6E00;
+  --report-trace-5: #A8478A;  --report-trace-6: #4B4FC9;  --report-measured: #0E1A17;
+}
+[data-palette="access"][data-palette] {
+  --report-accent: #331590;  --report-ink: #0A0A0B;  --report-wash: #EBE8F4;
+  --report-chart-axis: #25292F;  --report-chart-guide: #7A818C;
+}
+
+/* =========================================================================
+   LEGACY MAP - the app's existing tokens, resolved from the semantic set.
+   :root[data-palette] (0,2,0) loads after v5.css, so it wins the tie with
+   :root[data-theme="light"]. Washes are mixed from the live accent so a
+   palette switch recolours selected chips, rings and focus glows too.
+   ========================================================================= */
+:root[data-palette]:not([data-palette="original"]):not([data-palette="greengold"]) {
+  --bg: var(--bg-canvas);  --panel: var(--bg-surface);  --panel-2: var(--bg-subtle);  --input-bg: var(--bg-surface);
+  --border: var(--border-subtle);  --line-lit: var(--border-strong);
+  --text: var(--text-primary);  --muted: var(--text-secondary);  --faint: var(--text-muted);
+
+  --accent: var(--accent-primary);  --accent2: var(--accent-hover);  --on-accent: var(--accent-fg);
+  --gold: var(--accent-primary);  --on-gold: var(--accent-fg);  --indigo: var(--accent-primary);
+  --logo-grad-end: var(--accent-hover);
+  --accent-dim:          color-mix(in srgb, var(--accent-primary) 12%, transparent);
+  --glow:                color-mix(in srgb, var(--accent-primary) 16%, transparent);
+  --glow-strong:         color-mix(in srgb, var(--accent-primary) 26%, transparent);
+  --accent-ring:         color-mix(in srgb, var(--accent-primary) 45%, transparent);
+  --accent-ring-strong:  color-mix(in srgb, var(--accent-primary) 65%, transparent);
+  --accent-wash:         color-mix(in srgb, var(--accent-primary) 28%, var(--bg-surface));
+  --accent-wash-2:       color-mix(in srgb, var(--accent-primary) 9%, var(--bg-surface));
+  --accent-wash-hi:      color-mix(in srgb, var(--accent-primary) 36%, var(--bg-surface));
+  --accent-wash-hi-2:    color-mix(in srgb, var(--accent-primary) 14%, var(--bg-surface));
+  --gold-wash:           color-mix(in srgb, var(--accent-primary) 18%, transparent);
+  --indigo-wash:         color-mix(in srgb, var(--accent-primary) 16%, transparent);
+  --tour-glow:           color-mix(in srgb, var(--accent-primary) 45%, transparent);
+  --shimmer:             color-mix(in srgb, var(--accent-primary) 8%, transparent);
+  --logo-shadow-1:       color-mix(in srgb, var(--accent-primary) 16%, transparent);
+  --logo-shadow-2:       color-mix(in srgb, var(--accent-primary) 22%, transparent);
+
+  --ok: var(--status-success-text);  --warn: var(--status-warning-text);  --err: var(--status-danger-text);
+  --green: var(--status-success-text);  --orange: var(--status-warning-text);  --red: var(--status-danger-text);
+  --purple: var(--trace-4);
+  --ok-wash: var(--status-success-bg);    --ok-edge: var(--status-success-border);
+  --warn-wash: var(--status-warning-bg);  --warn-edge: var(--status-warning-border);
+  --danger-wash: var(--status-danger-bg); --danger-edge: var(--status-danger);
+
+  --header-bg: color-mix(in srgb, var(--bg-surface) 96%, transparent);
+  --statusbar-bg: color-mix(in srgb, var(--bg-surface) 97%, transparent);
+  --tooltip-bg: var(--bg-elevated);
+  --page-grad-1: transparent;  --page-grad-2: transparent;  --tabbar-bg: transparent;
+
+  --grid: var(--chart-grid);  --chart-fg: var(--chart-axis);  --chart-edge: var(--border-strong);
+  --chart-guide: var(--text-muted);  --chart-halo: var(--chart-bg);
+  --c1: var(--trace-1);  --c2: var(--trace-2);
+  --t1: var(--trace-3);  --t2: var(--trace-4);  --t3: var(--trace-5);  --t4: var(--trace-5);
+  --shadow: var(--shadow-card);
+}
+:root[data-palette]:not([data-palette="original"]):not([data-palette="greengold"])[data-theme="dark"] { --input-bg: var(--bg-canvas); }
+:root[data-palette][data-theme="dark"] { color-scheme: dark; }
+:root[data-palette][data-theme="light"] { color-scheme: light; }
+
+/* Cards: elevation by edge, not shadow, in dark */
+:root[data-palette] .card, :root[data-palette] .chart-card { box-shadow: var(--shadow-card); }
+
+/* =========================================================================
+   GRAPH TOOLBARS - their own surface so they read as instruments, not text
+   ========================================================================= */
+:root[data-palette] .dl-btn,
+:root[data-palette] .expand-btn,
+:root[data-palette] .mp-bar button {
+  background: var(--tool-bg); border: 1px solid var(--tool-border); color: var(--tool-text);
+}
+:root[data-palette] .dl-btn:hover,
+:root[data-palette] .expand-btn:hover,
+:root[data-palette] .mp-bar button:hover {
+  border-color: var(--accent-primary); color: var(--text-primary); background: var(--bg-elevated);
+}
+:root[data-palette] .mp-bar button.on {
+  background: var(--accent-primary); border-color: var(--accent-primary); color: var(--accent-fg);
+}
+:root[data-palette] .dl-btn:focus-visible,
+:root[data-palette] .expand-btn:focus-visible,
+:root[data-palette] .mp-bar button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+/* =========================================================================
+   NUMBERS AND MATH ARE INK - values never wear the accent
+   ========================================================================= */
+:root[data-palette] .res-table { font-size: 13px; }
+:root[data-palette] .res-table th { font-size: 11.5px; }
+:root[data-palette] .res-table .val,
+:root[data-palette] .preview-box .pv-row span:last-child { color: var(--text-primary); font-weight: 500; }
+:root[data-palette] .res-table td,
+:root[data-palette] .preview-box .pv-row { font-variant-numeric: tabular-nums; }
+:root[data-palette] .data-note b, :root[data-palette] .field-hint b, :root[data-palette] .modal-body h4,
+:root[data-palette] .howto-box code, :root[data-palette] .modal-body code { color: var(--text-primary); }
+:root[data-palette] .katex { color: inherit; }
+:root[data-palette] :focus-visible { outline-color: var(--focus-ring); }
+
+/* Logs keep a terminal surface in both modes, with their own line inks */
+:root[data-palette] .logs-full { background: var(--bg-terminal); color: var(--text-terminal); border-color: var(--bg-terminal); }
+:root[data-palette] .logs-full .logline.info { color: #93C5FD; }
+:root[data-palette] .logs-full .logline.ok   { color: #4ADE80; }
+:root[data-palette] .logs-full .logline.warn { color: #FCD34D; }
+:root[data-palette] .logs-full .logline.err  { color: #FCA5A5; }
+:root[data-palette] .logs-full .logtime      { color: #94A3B8; }
+
+/* Palette picker */
+.palette-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-secondary); }
+.palette-pick select {
+  font: inherit; font-size: 11.5px; padding: 4px 22px 4px 8px; border-radius: 6px;
+  background: var(--tool-bg); color: var(--tool-text); border: 1px solid var(--tool-border); cursor: pointer;
+}
+.palette-pick select:hover { border-color: var(--accent-primary); }
+.palette-pick select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+/* Status surfaces that used to hard-code tints */
+:root[data-palette] .flag.err { background: var(--status-danger-bg); color: var(--status-danger-text); border: 1px solid var(--status-danger); }
+:root[data-palette] .input-bad { background: var(--status-danger-bg) !important; border-color: var(--status-danger) !important; }

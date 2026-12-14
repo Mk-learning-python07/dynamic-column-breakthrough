@@ -12,7 +12,8 @@ address, as with any website, and keeps it under its own privacy policy. Those f
 are the only requests the page makes. After that every calculation runs inside the
 browser tab: there is no server behind the page, so your inputs, data files and
 results have nowhere to be sent. Saved files are downloads to your computer; the
-case library, theme and unit choices are kept in your browser's local storage.
+case library, theme and unit choices are kept in your browser's local storage; the list of
+this session's runs is in the tab's session storage and is erased when the tab closes.
 The page runs in the browser's sandbox: it reads only the files you pick, and it
 has no update check.
 
@@ -56,8 +57,8 @@ reading any code:
 
 - **SHA-256 fingerprints** confirm that the file you received is exactly the
   file that was published.
-- **`requirements-lock.txt`** and **`requirements-lock-linux.txt`** record the
-  exact library versions each build was produced from.
+- **`requirements-lock.txt`** records the
+  exact library versions the Windows build was produced from.
 - **Network behaviour** can be confirmed with any network monitor: the desktop
   app makes no connections at all unless update checks are enabled, and a single
   weekly request to `api.github.com` if they are.

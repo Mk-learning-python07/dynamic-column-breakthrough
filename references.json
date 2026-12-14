@@ -24,7 +24,7 @@
   ],
   [
    "fallback",
-   "Fallback integrators"
+   "Fallback integrators (Python engine)"
   ]
  ],
  "entries": [
@@ -35,7 +35,7 @@
    "doi": null,
    "url": null,
    "accessed": "2026-09-22",
-   "used_for": "Column mass/energy/momentum balances; all 'Ruthven Eq.' numbers; default axial dispersion D_L = 0.7D_m + 0.5v_0d_p (Eq 7.6) and Eqs 7.8/7.10; Knudsen + Bosanquet; LDF validity 1>β>0.5"
+   "used_for": "Column mass/energy/momentum balances; all 'Ruthven Eq.' numbers; default axial dispersion D_L = 0.7D_m + 0.5v_0d_p (Eq 7.6) and Eqs 7.8/7.10; Knudsen + Bosanquet; LDF validity 1>β>0.5; equilibrium breakthrough time t_bt (Eq 8.13); automatic run length: desorption characteristic speed at y1 = 0.01 % y_feed (Eq 8.10)"
   },
   {
    "id": "R02",
@@ -140,7 +140,7 @@
    "id": "C08",
    "category": "correlations",
    "apa": "Leva, M., & Grummer, M. (1948). Heat transfer to gases through packed tubes: Effect of particle characteristics. *Industrial & Engineering Chemistry, 40*(3), 415–419.",
-   "doi": null,
+   "doi": "10.1021/ie50459a012",
    "url": null,
    "accessed": null,
    "used_for": "h_in in thermal Reality Check (Eq 27)"
@@ -179,7 +179,7 @@
    "doi": "10.1021/ie302658y",
    "url": "https://doi.org/10.1021/ie302658y",
    "accessed": "2026-09-22",
-   "used_for": "Zeolite 13X preset: bed/particle properties (Table 3)"
+   "used_for": "Zeolite 13X preset: bed/particle properties (Table 3), also the defaults for any value a preset's source does not give; velocity inlet boundary (Table 2, the 'Velocity' inlet option); 13X adiabatic validation case"
   },
   {
    "id": "M02",
@@ -206,7 +206,7 @@
    "doi": "10.1016/j.cej.2010.08.026",
    "url": "https://doi.org/10.1016/j.cej.2010.08.026",
    "accessed": "2026-09-22",
-   "used_for": "Activated Carbon preset: Toth isotherms + bed properties (Tables 1, 8)"
+   "used_for": "Activated Carbon preset: Toth isotherms + bed properties (Tables 1, 8); k_z, h_in, h_out not given, 13X defaults used"
   },
   {
    "id": "M05",
@@ -215,7 +215,7 @@
    "doi": "10.1016/j.ijggc.2015.12.033",
    "url": "https://doi.org/10.1016/j.ijggc.2015.12.033",
    "accessed": "2026-09-22",
-   "used_for": "Mg-MOF-74 and UTSA-16 presets: isotherm parameters only"
+   "used_for": "Mg-MOF-74 and UTSA-16 presets: isotherm parameters only; bed, particle and heat-transfer values are 13X defaults"
   },
   {
    "id": "M06",
@@ -233,7 +233,7 @@
    "doi": "10.1145/1089014.1089020",
    "url": "https://doi.org/10.1145/1089014.1089020",
    "accessed": "2026-09-22",
-   "used_for": "SUNDIALS CVODE (primary integrator)"
+   "used_for": "SUNDIALS CVODE (the integrator of both engines); stability-limit detection on the C engine; stall restart with a capped BDF order on both"
   },
   {
    "id": "N02",
@@ -251,7 +251,7 @@
    "doi": "10.1137/S0895479897317685",
    "url": "https://portal.nersc.gov/project/sparse/superlu/referencing.html",
    "accessed": "2026-09-22",
-   "used_for": "SuperLU_MT sparse linear solver inside CVODE"
+   "used_for": "SuperLU_MT sparse linear solver inside CVODE (Python engine)"
   },
   {
    "id": "N04",
@@ -320,10 +320,21 @@
  "credits": {
   "numerics": [
    {
+    "component": "SUNDIALS 7.9.0 (CVODE)",
+    "href": "https://computing.llnl.gov/projects/sundials",
+    "licence": "BSD-3-Clause",
+    "refs": [
+     "N01",
+     "N02"
+    ],
+    "sub": "compiled into the C engine and the web version: CVODE with a banded LU linear solver; the Python engine uses it through scikit-sundae"
+   },
+   {
     "component": "Python",
     "href": "https://www.python.org/",
     "licence": "PSF",
-    "refs": []
+    "refs": [],
+    "sub": "desktop app: local server and the Python engine"
    },
    {
     "component": "NumPy",
@@ -347,20 +358,12 @@
     "licence": "BSD-3-Clause",
     "refs": [
      "N04"
-    ]
-   },
-   {
-    "component": "SUNDIALS CVODE",
-    "href": "https://computing.llnl.gov/projects/sundials",
-    "licence": "BSD-3-Clause",
-    "refs": [
-     "N01",
-     "N02"
-    ]
+    ],
+    "sub": "Python engine (BT_ENGINE=py)"
    },
    {
     "component": "SciPy LSODA",
-    "sub": "fallback integrator, tried first if CVODE fails",
+    "sub": "Python engine: fallback integrator, tried first if CVODE fails",
     "href": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.integrate.solve_ivp.html",
     "licence": "BSD-3-Clause",
     "refs": [
@@ -370,7 +373,7 @@
    },
    {
     "component": "SciPy BDF",
-    "sub": "fallback integrator, tried second",
+    "sub": "Python engine: fallback integrator, tried second",
     "href": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.integrate.solve_ivp.html",
     "licence": "BSD-3-Clause",
     "refs": [
@@ -384,7 +387,8 @@
     "licence": "BSD-3-Clause",
     "refs": [
      "N03"
-    ]
+    ],
+    "sub": "Python engine: sparse linear solver inside CVODE"
    }
   ],
   "science": [

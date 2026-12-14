@@ -16,6 +16,11 @@ Credits:
   vendor/xlsx/                       SheetJS Community Edition, Apache-2.0
   vendor/fonts/                      Inter and IBM Plex Mono, SIL OFL 1.1
 
+Linked into the built engine libraries (not in this repository):
+  Zig compiler runtime               MIT                                   (all C engine builds)
+  wasi-libc                          Apache-2.0 WITH LLVM-exception, MIT   (web version)
+  mingw-w64 runtime start-up code    ZPL-2.1                               (Windows bt_core.dll)
+
 -------------------------------------------------------------------------------
 
 MIT License

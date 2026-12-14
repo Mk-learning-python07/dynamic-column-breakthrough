@@ -7,7 +7,7 @@ complete reference, from first launch to the governing equations.
 
 [**Open the web version**](https://mk-learning-python07.github.io/dynamic-column-breakthrough/) — nothing to install — or
 [**download the desktop app**](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/releases/latest)
-for Windows or Linux. Installation and first launch are covered in the
+for Windows (2026.09v6 is the last desktop release). Installation and first launch are covered in the
 [README](https://github.com/Mk-learning-python07/dynamic-column-breakthrough).
 
 ## Getting started
@@ -15,7 +15,7 @@ for Windows or Linux. Installation and first launch are covered in the
 | Page | Contents |
 |---|---|
 | **[Using the App](Using-the-App)** | Quick start, a guide to every tab, saving cases, exporting reports and overlaying experimental data |
-| **[Troubleshooting](Troubleshooting)** | The web version, Windows SmartScreen and antivirus, Linux extraction and glibc, solver warnings, download verification, startup diagnostics and log locations |
+| **[Troubleshooting](Troubleshooting)** | The web version, Windows SmartScreen and antivirus, solver warnings and grid ripple, download verification, startup diagnostics and log locations |
 
 ## Scientific basis
 
@@ -24,7 +24,7 @@ for Windows or Linux. Installation and first launch are covered in the
 | **[The Model](The-Model)** | Governing equations as implemented, dimensionless groups, momentum balance, numerical method and verification |
 | **[Isotherm Models](Isotherm-Models)** | Thirteen pure-component models, with IAST and extended-Langmuir mixture equilibrium |
 | **[Mass Transfer](Mass-Transfer)** | Linear-driving-force formulation, resistances in series and the five selectable modes |
-| **[Adsorbent Presets](Adsorbent-Presets)** | The five presets and the published source of every property |
+| **[Adsorbent Presets](Adsorbent-Presets)** | The five material presets, the Haghpanah validation case and the published source of every property |
 | **[Limitations](Limitations)** | The scope of the model; please read before quoting results |
 
 ## Reference

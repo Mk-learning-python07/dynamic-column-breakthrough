@@ -47,7 +47,7 @@ export function solverFailureMessage(msg, peakV, VMAX, dpWarn) {
   return 'Every available solver failed on this case. SUNDIALS CVODE (C engine): '
     + `${msg}. What to try, in order: a shorter t_run, and a check that the isotherm `
     + 'parameters suit the temperature and pressure of this run. (Diagnostic: peak |velocity| reached '
-    + `${fmtG(peakV, 4)} m/s against VMAX=${fmtG(VMAX)} m/s.)` + (dpWarn ? ` ${dpWarn}` : '');
+    + `${fmtG(peakV, 4)} x v0 against VMAX=${fmtG(VMAX)} x v0.)` + (dpWarn ? ` ${dpWarn}` : '');
 }
 
 // Python round(x, 2) for a timing figure (not compared by the gates).
@@ -66,6 +66,7 @@ export function assembleResult(p, raw, solveDt, dpWarn, log = () => {}) {
   const c = {};
   for (const k of BT.CASE_DOUBLES) c[k] = cs[k];
   c.tProbePct = nanToNull(c.tProbePct); c.DL_custom = nanToNull(c.DL_custom); c.beta1 = nanToNull(c.beta1);
+  c.Dm_custom = nanToNull(c.Dm_custom);
   c.N = cs.N;
   c.inert1 = !!cs.inert1; c.inert2 = !!cs.inert2;
   c.use_inertial = !!cs.use_inertial; c.trace2 = !!cs.trace2;
@@ -78,6 +79,9 @@ export function assembleResult(p, raw, solveDt, dpWarn, log = () => {}) {
   c.hCfg1 = pyBool(get(p, 'heatCfg1', null)) ? p.heatCfg1 : { mode: 'auto' };
   c.hCfg2 = pyBool(get(p, 'heatCfg2', null)) ? p.heatCfg2 : { mode: 'auto' };
   c.disp_model = get(p, 'dispModel', BT.DISP_DEFAULT);
+  c.thermal = get(p, 'thermalMode', null) || BT.THERMAL_DEFAULT;
+  c.inlet = get(p, 'inletBC', null) || BT.INLET_DEFAULT;
+  c.dm = get(p, 'dmMode', null) || BT.DM_DEFAULT;
   c.isotherm_mode = get(p, 'isothermMode', 'IAST');
 
   const m1 = raw.mb1, m2 = raw.mb2;
@@ -97,10 +101,10 @@ export function assembleResult(p, raw, solveDt, dpWarn, log = () => {}) {
   for (const k of ['x1_last', 'P_out', 'T_out', 'Tw_out', 'x2_last', 'q1_last', 'q2_last', 'v_out', 'T25', 'T50', 'T75', 'Tcustom'])
     r[k] = out[k];
   const ref = (i) => BT.REF_NAMES[String(i)];
-  r.mb1 = { mole_accum: m1.mole_accum, q_bt: m1.q_bt, n_in: m1.n_in, n_out: m1.n_out, err_pct: m1.err_pct,
+  r.mb1 = { mole_accum: m1.mole_accum, q_bt: m1.q_bt, q_solid: m1.q_solid, n_in: m1.n_in, n_out: m1.n_out, err_pct: m1.err_pct,
             closure_pct: m1.closure_pct, closure_ref: ref(m1.closure_ref), T_bed_final_C: m1.T_bed_final_C,
             q1_eq_end_actualT: m1.q_eq_actualT, err_pct_actualT: m1.err_pct_actualT };
-  r.mb2 = { mole_accum: m2.mole_accum, q_bt: m2.q_bt, q_breakthrough: m2.q_breakthrough, q_eq_target: m2.q_eq_target,
+  r.mb2 = { mole_accum: m2.mole_accum, q_bt: m2.q_bt, q_solid: m2.q_solid, q_breakthrough: m2.q_breakthrough, q_eq_target: m2.q_eq_target,
             err_pct: m2.err_pct, n_in: m2.n_in, n_out: m2.n_out, closure_pct: m2.closure_pct,
             closure_ref: ref(m2.closure_ref), trace: c.trace2, T_bed_final_C: m2.T_bed_final_C,
             q_eq_target_actualT: m2.q_eq_actualT, err_pct_actualT: m2.err_pct_actualT };
@@ -112,7 +116,7 @@ export function assembleResult(p, raw, solveDt, dpWarn, log = () => {}) {
   const nfev = info.nfev + info.nfev_jac;
   log(`[run_case] sim ended -- ${tier} solve took ${fmtF(solveDt, 2)}s | nfev=${nfev} njev=${info.njev}`
     + (nfev ? ` | avg ${fmtF(solveDt / nfev * 1e6, 1)} us/rhsfn-call` : '')
-    + ` | peak |velocity| seen: ${fmtG(info.peak_v, 4)} m/s (VMAX=${fmtG(cs.VMAX)})`);
+    + ` | peak |velocity| seen: ${fmtG(info.peak_v, 4)} x v0 (VMAX=${fmtG(cs.VMAX)} x v0)`);
   log(`[run_case] solver -- used=cvode fallback=False constraints=${c.use_inertial ? 'on' : 'off'} `
     + `n_unknowns=${n} | cvode:ok ${round2(solveDt)}s (${info.npoints} steps) | engine=C (WebAssembly) band LU, `
     + `${info.ngroups} Jacobian groups`);
@@ -182,7 +186,8 @@ export function resultToJson(r, inputParams, log = () => {}) {
     y_Feed: c.y_Feed, y_Feed_input: c.y_Feed_input, y2_feed: c.y2_feed,
     trace2: c.trace2, Y2_TRACE: BT.Y2_TRACE, tProbePct: c.tProbePct,
     Dm_feed: c.Dm_feed, Dl_feed: c.Dl_feed, Pe_feed: c.Pe_feed,
-    dispModel: c.disp_model, DL_custom: c.DL_custom,
+    dispModel: c.disp_model, DL_custom: c.DL_custom, thermalMode: c.thermal, inletBC: c.inlet,
+    dmMode: c.dm, Dm_custom: c.Dm_custom,
     kappa: c.kappa, u_mf: c.u_mf, u_super: c.u_super,
     fluidRatio: c.fluid_ratio, Ar_num: c.Ar_num, Re_mf: c.Re_mf,
     pi1: c.pi1, pi2: c.pi2, pi3: c.pi3,

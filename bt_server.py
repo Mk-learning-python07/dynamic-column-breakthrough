@@ -394,6 +394,7 @@ FIELD_RULES = {
     'k_w':       (0.0, 1e4, 'Wall conductivity', True, False),
     'mu':        (0.0, 1.0, 'Gas viscosity', True, False),
     'DL_custom': (0.0, 1.0, 'Custom axial dispersion D_L [m2/s]', True, False),
+    'Dm_custom': (1e-9, 1e-2, 'Constant molecular diffusivity D_m [m2/s]', False, False),
 }
 
 
@@ -448,6 +449,14 @@ def _validate_body(body):
     if mtc is not None and mtc not in bt.MTC_MODES:
         problems.append(f"mtcMode ({mtc!r}) must be one of: " + ", ".join(sorted(bt.MTC_MODES)))
 
+    if mtc == 'constant':
+        for _i, _k in ((1, 'kLDF1'), (2, 'kLDF2')):
+            _v = num(_k)
+            if _v is None or _v != _v or _v in (float('inf'), float('-inf')):
+                problems.append(f"mtcMode 'constant' needs {_k} [1/s] for component {_i}")
+            elif not (0.0 < _v <= 1e4):
+                problems.append(f"Component {_i} LDF constant k ({_k}) = {_v:g} must be greater than 0 and at most 10000")
+
     g1, g2 = body.get('gas1'), body.get('gas2')
     for _label, _g in (('gas1', g1), ('gas2', g2)):
         if _g is not None and _g not in bt.GASES:
@@ -463,12 +472,26 @@ def _validate_body(body):
     if mode_v is not None and mode_v not in ('ads', 'des'):
         problems.append(f"mode ({mode_v!r}) must be 'ads' or 'des'")
 
+    thermal_v = body.get('thermalMode')
+    if thermal_v is not None and thermal_v not in bt.THERMAL_MODES:
+        problems.append(f"thermalMode ({thermal_v!r}) must be one of: "
+                        + ", ".join(sorted(bt.THERMAL_MODES)))
+
     disp_v = body.get('dispModel')
     if disp_v is not None and disp_v not in bt.DISP_MODELS:
         problems.append(f"dispModel ({disp_v!r}) must be one of: "
                         + ", ".join(sorted(bt.DISP_MODELS)))
     if disp_v == 'custom' and num('DL_custom') is None:
         problems.append("dispModel 'custom' needs DL_custom [m2/s]")
+
+    in_v = body.get('inletBC')
+    if in_v is not None and in_v not in bt.INLET_BCS:
+        problems.append(f"inletBC ({in_v!r}) must be one of: " + ", ".join(sorted(bt.INLET_BCS)))
+    dm_v = body.get('dmMode')
+    if dm_v is not None and dm_v not in bt.DM_MODES:
+        problems.append(f"dmMode ({dm_v!r}) must be one of: " + ", ".join(sorted(bt.DM_MODES)))
+    if dm_v == 'custom' and num('Dm_custom') is None:
+        problems.append("dmMode 'custom' needs Dm_custom [m2/s]")
 
     for _n, _ck in ((1, 'comp1'), (2, 'comp2')):
         _c = body.get(_ck)
@@ -481,6 +504,9 @@ def _validate_body(body):
                             + ", ".join(sorted(bt.ISOTHERM_MODELS)))
         _pars = _c.get('params')
         if _pars is None:
+            continue
+        # A noble gas is a zero-capacity SSL (qs = 0, K forced to zero): its parameters are not ranged.
+        if (g1, g2)[_n - 1] in bt.INERT_GASES:
             continue
         if not isinstance(_pars, dict):
             problems.append(f"{_ck}.params must be an object, got {type(_pars).__name__}")
@@ -540,7 +566,7 @@ ENGINE_KEYS = frozenset({
     'mode', 'mtcMode', 'mu', 'r_in', 'r_out', 'r_p', 'r_pore', 'resFlags',
     'rho_s', 'rho_w', 't_run', 'tort', 'useKnudsenSolo', 'v0_input', 'y_Feed',
     'flowMode', 'heatCfg1', 'heatCfg2', 'isothermMode', 'dispModel', 'tProbePct',
-    'useErgunInertial', 'DL_custom',
+    'useErgunInertial', 'DL_custom', 'thermalMode', 'dmMode', 'Dm_custom', 'inletBC',
 })
 
 ISOTHERM_PARAM_RULES = {
@@ -932,7 +958,7 @@ def prepare_request(body):
 
     mode = body.get('mode', 'ads')
     try:
-        N_grid = int(body.get('N_grid', 30))
+        N_grid = int(body.get('N_grid', 40))
     except (TypeError, ValueError):
         raise HTTPException(400, f"N_grid must be a whole number, got {body.get('N_grid')!r}.")
     try:
@@ -1547,7 +1573,7 @@ if __name__ == "__main__":
     print("=" * 78)
     print("Breakthrough Simulator -- offline viewer")
     print("=" * 78)
-    print(f"Open http://127.0.0.1:{BT_PORT} in your browser.")
+    print(f"Open http://127.0.0.1:{BT_PORT} in your browser.", flush=True)
     print(f"No browser within {STARTUP_GRACE:.0f}s and this process exits "
           "(BT_STARTUP_GRACE overrides; BT_NO_AUTOEXIT=1 disables).")
     print("The simulation runs entirely on this machine. The only outbound request\n"

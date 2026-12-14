@@ -8,7 +8,7 @@
 static double np_max(double a, double b) { if (isnan(a)) return a; if (isnan(b)) return b; return a > b ? a : b; }
 static double np_min(double a, double b) { if (isnan(a)) return a; if (isnan(b)) return b; return a < b ? a : b; }
 
-int bt_abi_version(void) { return 15; }
+int bt_abi_version(void) { return 18; }
 
 /* aff_bar: b0*exp(-dH/(R T)), rescaled to a bar^-n basis */
 double bt_aff_bar(double b0, double dH, int basis, double T, double n)
@@ -73,12 +73,9 @@ double bt_axial_dispersion(int model, double Dm, double v_int, double dp, double
     case BT_DISP_R76:      return 0.7 * Dm + eddy;
     case BT_DISP_WICKE78:  return (0.45 + 0.55 * eps) * Dm + eddy;
     case BT_DISP_WAKAO711: return (20.0 / eps) * Dm + eddy;
-    case BT_DISP_EDWARDS79: {
-        double Re = dp * rho_g_mass * fabs(eps * v_int) / mu;
-        double Sc = mu / (rho_g_mass * Dm + 1e-30);
-        double x  = 0.73 / np_max(Re * Sc, 1e-12);
-        double inv_Pe = x / (1.0 + 13.0 * x) + 0.5;
-        return inv_Pe * v_int * dp;
+    case BT_DISP_EDWARDS79: {   /* Ruthven Eq. 7.9, g1 0.73, beta 13, Pe_inf 2 */
+        double vd = fabs(v_int) * dp;
+        return 0.73 * Dm + 0.5 * vd * vd / (vd + 13.0 * 0.73 * Dm + 1e-300);
     }
     default: return NAN;
     }
@@ -578,12 +575,35 @@ static double isosteric_numeric(const BtIso *p, double P_bar, double T)
     return (fabs(den) > 1e-14) ? BT_R_GAS * T * T * dqdT / ((den == 0) ? 1e-14 : den) : NAN;
 }
 
-/* isosteric_heat: user const / linearQ, else occupancy-weighted site dH (DSL, DSLF),
+/* _isosteric_dual_site: exact isosteric heat of a DSL/DSLF in closed form (sites weighted by qs theta (1 - theta),
+ * minus n RT per site on a concentration basis). Same operation order as bt_engine. */
+static double isosteric_dual_site(const BtIso *p, double P_bar, double T)
+{
+    double cb = (p->basis == BT_BASIS_CONCM3 || p->basis == BT_BASIS_CONCL) ? 1.0 : 0.0;
+    double nb = (p->model == BT_ISO_DSL) ? 1.0 : p->nb, nd = (p->model == BT_ISO_DSL) ? 1.0 : p->nd;
+    double b = aff(p, p->b0, p->dHb, T, nb), d = aff(p, p->d0, p->dHd, T, nd);
+    double Xb = pow(P_bar, nb), Xd = pow(P_bar, nd);
+    double tb = b * Xb / (1 + b * Xb);
+    double td = d * Xd / (1 + d * Xd);
+    double wb = p->qsb * tb * (1 - tb);
+    double wd = p->qsd * td * (1 - td);
+    double RT = BT_R_GAS * T;
+    double hb = p->dHb - cb * nb * RT;
+    double hd = p->dHd - cb * nd * RT;
+    double den = wb * nb + wd * nd;
+    double dlim = p->qsb * nb + p->qsd * nd;
+    double lim = (p->qsb * hb + p->qsd * hd) / ((dlim > 1e-300) ? dlim : 1e-300);
+    return (den > 0) ? (wb * hb + wd * hd) / den : lim;
+}
+
+/* isosteric_heat: user const / linearQ; 'isosteric' = exact heat of a DSL/DSLF; else occupancy-weighted site dH (DSL, DSLF),
  * numeric for DSBET, else p['dH'] (default -30000 when the key is missing). */
 double bt_isosteric_heat(const BtIso *p, const BtHeat *h, double P_bar, double T, double q_star)
 {
     if (h->mode == BT_HEAT_CONST) return h->value * 1.0;
     if (h->mode == BT_HEAT_LINEARQ) return h->m * q_star + h->c * 1.0;
+    if (h->mode == BT_HEAT_ISOSTERIC && (p->model == BT_ISO_DSL || p->model == BT_ISO_DSLF))
+        return isosteric_dual_site(p, P_bar, T) * 1.0;
     if (p->model == BT_ISO_DSL) {
         double b = aff(p, p->b0, p->dHb, T, 1), d = aff(p, p->d0, p->dHd, T, 1);
         double qb = p->qsb * b * P_bar / (1 + b * P_bar);
@@ -782,7 +802,7 @@ int bt_rhs_eval(BtRhs *r, double t, const double *y, double *dydt)
         r->Tj[j] = r->Tsafe[j] * e->T0;
         r->Pj[j] = Pv[j] * e->P0;
         r->Pbar[j] = np_max(r->Pj[j], 1.0) / 1e5;
-        r->Dm[j] = bt_compute_Dm(r->Tj[j], r->Pj[j], c->M1, c->M2, c->v1, c->v2);
+        r->Dm[j] = c->dm_mode == BT_DM_LOCAL ? bt_compute_Dm(r->Tj[j], r->Pj[j], c->M1, c->M2, c->v1, c->v2) : c->Dm_const;
         double Dl = bt_axial_dispersion(c->disp_model, r->Dm[j], e->v0, 2 * c->r_p, e->eps, c->mu, e->rho_g0, c->DL_custom);
         r->Pea[j] = e->v0 * e->L / Dl;
         r->Peh[j] = bt_thermal_peclet(e, Pv[j], r->Tsafe[j]);
@@ -815,8 +835,9 @@ int bt_rhs_eval(BtRhs *r, double t, const double *y, double *dydt)
     }
 
     for (j = 0; j < N; j++) {
-        r->dH1[j] = bt_isosteric_heat(&c->comp[0], &c->heat[0], r->Pbar[j], r->Tj[j], r->Qm1[j]);
-        r->dH2[j] = bt_isosteric_heat(&c->comp[1], &c->heat[1], r->Pbar[j], r->Tj[j], r->Qm2[j]);
+        /* heat of adsorption at each component's partial pressure (bt_engine: P_HEAT_MIN_BAR floor) */
+        r->dH1[j] = bt_isosteric_heat(&c->comp[0], &c->heat[0], np_max(r->Pbar[j] * r->y1c[j], 1e-12), r->Tj[j], r->Qm1[j]);
+        r->dH2[j] = bt_isosteric_heat(&c->comp[1], &c->heat[1], np_max(r->Pbar[j] * (1 - r->y1c[j]), 1e-12), r->Tj[j], r->Qm2[j]);
         bt_compute_MTC(&c->mtc, r->Dm[j], r->Tj[j], r->Qm1[j], r->Qm2[j], r->C1[j], r->C2[j], &r->K1[j], &r->K2[j]);
         if (r->any_neg && y1v[j] < 0) {   /* comp-2 LDF constant: K2(-a) = 2 K2(0) - K2(a), then straight line */
             double K1z, K2z;
@@ -828,10 +849,15 @@ int bt_rhs_eval(BtRhs *r, double t, const double *y, double *dydt)
         if (c->inert2) r->K2[j] = 0.0;
     }
 
-    /* inlet face (Haghpanah et al. 2013, Table 2): velocity fixed at the feed value */
-    const double v_0p5 = c->vF_s;
-    const double P_0p5 = Pv[0] + bt_ergun_DP(e, v_0p5, Pv[0], Tv[0]) * 0.5 * dZ;
-    const double T_0p5 = (Tv[0] + c->TF_s * v_0p5 * 0.5 * r->Peh[0] * dZ) / (1 + v_0p5 * r->Peh[0] * 0.5 * dZ);
+    /* inlet face: velocity fixed at the feed value (Haghpanah et al. 2013, Table 2), or molar inflow fixed
+     * (BT_INLET_MOLAR: v = vF (PF/TF) T/P at the face, BT_INLET_PASSES fixed-point passes) */
+    double v_0p5 = c->vF_s, P_0p5, T_0p5;
+    for (int it = 0;; it++) {
+        P_0p5 = Pv[0] + bt_ergun_DP(e, v_0p5, Pv[0], Tv[0]) * 0.5 * dZ;
+        T_0p5 = (Tv[0] + c->TF_s * v_0p5 * 0.5 * r->Peh[0] * dZ) / (1 + v_0p5 * r->Peh[0] * 0.5 * dZ);
+        if (c->inlet_bc != BT_INLET_MOLAR || it == BT_INLET_PASSES) break;
+        v_0p5 = c->vF_s * (c->PF_s / c->TF_s) * T_0p5 / P_0p5;
+    }
     const double y1_0p5 = (y1v[0] + c->y_f * v_0p5 * r->Pea[0] * dZ * 0.5) / (1 + v_0p5 * r->Pea[0] * dZ * 0.5);
 
     double *fy1 = r->fy1, *fP = r->fP, *fT = r->fT, *fv = r->fv;
@@ -878,6 +904,7 @@ int bt_rhs_eval(BtRhs *r, double t, const double *y, double *dydt)
         r->om2[j] = e->Cp_gas * e->P0 / (BT_R_GAS * e->T0 * c->eps_fac * denom);
         r->om3[j] = c->Cp_ads * c->qs0 * c->rho_s / denom;
         r->om4[j] = 2 * c->h_in * e->L / (c->r_in * e->v0 * (1 - e->eps) * denom);
+        if (c->thermal_mode >= BT_THERMAL_ADIABATIC) r->om4[j] = r->om4[j] * 0.0;
         r->sig1[j] = -r->dH1[j] * c->qs0 * c->rho_s / (e->T0 * denom);
         r->sig2[j] = -r->dH2[j] * c->qs0 * c->rho_s / (e->T0 * denom);
     }
@@ -912,9 +939,14 @@ int bt_rhs_eval(BtRhs *r, double t, const double *y, double *dydt)
 
     double *dP = r->dP, *dT = r->dT, *dy1 = r->dy1, *dTw = r->dTw;
     for (j = 0; j < N; j++) {
-        double rdenom = 1 + Pv[j] * om2[j] / Tv[j];
-        dP[j] = (rP[j] + (Pv[j] / Tv[j]) * rT[j]) / rdenom;
-        dT[j] = (rT[j] - om2[j] * rP[j]) / rdenom;
+        if (c->thermal_mode == BT_THERMAL_ISOTHERMAL) {
+            dP[j] = rP[j];
+            dT[j] = 0.0;
+        } else {
+            double rdenom = 1 + Pv[j] * om2[j] / Tv[j];
+            dP[j] = (rP[j] + (Pv[j] / Tv[j]) * rT[j]) / rdenom;
+            dT[j] = (rT[j] - om2[j] * rP[j]) / rdenom;
+        }
     }
 
     /* component 1 balance: first cell, interior, last cell (Python's product order differs per block) */
@@ -943,14 +975,24 @@ int bt_rhs_eval(BtRhs *r, double t, const double *y, double *dydt)
              + (y1v[j] * dT[j] / Tv[j]);
 
     /* wall energy balance */
-    dTw[0] = (c->pi1 / dZ2) * (Twv[1] - Twv[0] - 2 * (Twv[0] - c->Tamb_s))
-             + c->pi2 * (Tv[0] - Twv[0]) - c->pi3 * (Twv[0] - c->Tamb_s);
-    for (j = 1; j <= N - 2; j++)
-        dTw[j] = (c->pi1 / dZ2) * (Twv[j + 1] - 2 * Twv[j] + Twv[j - 1])
+    if (c->thermal_mode >= BT_THERMAL_ADIABATIC) {
+        for (j = 0; j < N; j++) dTw[j] = 0.0;
+    } else if (c->thermal_mode == BT_THERMAL_INSULATED) {
+        dTw[0] = (c->pi1 / dZ2) * (Twv[1] - Twv[0]) + c->pi2 * (Tv[0] - Twv[0]);
+        for (j = 1; j <= N - 2; j++)
+            dTw[j] = (c->pi1 / dZ2) * (Twv[j + 1] - 2 * Twv[j] + Twv[j - 1]) + c->pi2 * (Tv[j] - Twv[j]);
+        j = N - 1;
+        dTw[j] = (c->pi1 / dZ2) * (-(Twv[j] - Twv[j - 1])) + c->pi2 * (Tv[j] - Twv[j]);
+    } else {
+        dTw[0] = (c->pi1 / dZ2) * (Twv[1] - Twv[0] - 2 * (Twv[0] - c->Tamb_s))
+                 + c->pi2 * (Tv[0] - Twv[0]) - c->pi3 * (Twv[0] - c->Tamb_s);
+        for (j = 1; j <= N - 2; j++)
+            dTw[j] = (c->pi1 / dZ2) * (Twv[j + 1] - 2 * Twv[j] + Twv[j - 1])
+                     + c->pi2 * (Tv[j] - Twv[j]) - c->pi3 * (Twv[j] - c->Tamb_s);
+        j = N - 1;
+        dTw[j] = (c->pi1 / dZ2) * (2 * (Tw_Np5 - Twv[j]) - (Twv[j] - Twv[j - 1]))
                  + c->pi2 * (Tv[j] - Twv[j]) - c->pi3 * (Twv[j] - c->Tamb_s);
-    j = N - 1;
-    dTw[j] = (c->pi1 / dZ2) * (2 * (Tw_Np5 - Twv[j]) - (Twv[j] - Twv[j - 1]))
-             + c->pi2 * (Tv[j] - Twv[j]) - c->pi3 * (Twv[j] - c->Tamb_s);
+    }
 
     memcpy(dydt + 0 * N, dy1, (size_t)N * sizeof(double));
     memcpy(dydt + 1 * N, dx1, (size_t)N * sizeof(double));

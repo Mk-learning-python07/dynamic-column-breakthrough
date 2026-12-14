@@ -49,7 +49,8 @@ else
   skipped="$skipped frontend"
 fi
 
-if [ "${1:-}" = "--server" ]; then
+want_ui=0; for a in "$@"; do [ "$a" = "--ui" ] && want_ui=1; done
+if [ "${1:-}" = "--server" ] || [ "${2:-}" = "--server" ]; then
   echo
   echo "=============== 3/3  SERVER API ==============="
   rm -rf "$WORK/app" && mkdir -p "$WORK/app"
@@ -72,5 +73,12 @@ if [ $rc -eq 0 ]; then
   echo "ALL AUTOMATED CHECKS PASSED${skipped:+  (skipped:$skipped)}"
 else
   echo "SOME AUTOMATED CHECKS FAILED - scroll up for the FAIL lines."
+fi
+if [ "$want_ui" = "1" ]; then
+  echo
+  echo "=============== BROWSER CHECKS (ui_checks.py, needs: pip install playwright; python -m playwright install chromium) ==============="
+  "$PY" autochecks/ui_checks.py || rc=1
+else
+  echo "(browser checks: bash autochecks/run.sh --ui   or   python autochecks/ui_checks.py)"
 fi
 exit $rc

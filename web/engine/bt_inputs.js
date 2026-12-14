@@ -44,6 +44,13 @@ function validateBody(body) {
   if (mtc !== null && !BT.MTC_MODES_SORTED.includes(mtc))
     problems.push(`mtcMode (${pyRepr(mtc)}) must be one of: ` + BT.MTC_MODES_SORTED.join(', '));
 
+  if (mtc === 'constant')
+    for (const [i, k] of [[1, 'kLDF1'], [2, 'kLDF2']]) {
+      const v = num(k);
+      if (v === null || !Number.isFinite(v)) problems.push(`mtcMode 'constant' needs ${k} [1/s] for component ${i}`);
+      else if (!(v > 0 && v <= 1e4)) problems.push(`Component ${i} LDF constant k (${k}) = ${fmtG(v)} must be greater than 0 and at most 10000`);
+    }
+
   const g1 = get(body, 'gas1', null), g2 = get(body, 'gas2', null);
   for (const [label, g] of [['gas1', g1], ['gas2', g2]])
     if (g !== null && !(typeof g === 'string' && has(BT.GASES, g)))
@@ -56,10 +63,22 @@ function validateBody(body) {
   const modeV = get(body, 'mode', null);
   if (modeV !== null && modeV !== 'ads' && modeV !== 'des') problems.push(`mode (${pyRepr(modeV)}) must be 'ads' or 'des'`);
 
+  const thermalV = get(body, 'thermalMode', null);
+  if (thermalV !== null && !BT.THERMAL_MODES_SORTED.includes(thermalV))
+    problems.push(`thermalMode (${pyRepr(thermalV)}) must be one of: ` + BT.THERMAL_MODES_SORTED.join(', '));
+
   const dispV = get(body, 'dispModel', null);
   if (dispV !== null && !BT.DISP_MODELS_SORTED.includes(dispV))
     problems.push(`dispModel (${pyRepr(dispV)}) must be one of: ` + BT.DISP_MODELS_SORTED.join(', '));
   if (dispV === 'custom' && num('DL_custom') === null) problems.push("dispModel 'custom' needs DL_custom [m2/s]");
+
+  const inV = get(body, 'inletBC', null);
+  if (inV !== null && !BT.INLET_BCS_SORTED.includes(inV))
+    problems.push(`inletBC (${pyRepr(inV)}) must be one of: ` + BT.INLET_BCS_SORTED.join(', '));
+  const dmV = get(body, 'dmMode', null);
+  if (dmV !== null && !BT.DM_MODES_SORTED.includes(dmV))
+    problems.push(`dmMode (${pyRepr(dmV)}) must be one of: ` + BT.DM_MODES_SORTED.join(', '));
+  if (dmV === 'custom' && num('Dm_custom') === null) problems.push("dmMode 'custom' needs Dm_custom [m2/s]");
 
   for (const [n, ck] of [[1, 'comp1'], [2, 'comp2']]) {
     const c = get(body, ck, null);
@@ -72,6 +91,8 @@ function validateBody(body) {
       problems.push(`${ck}.model (${pyRepr(model)}) is not a known isotherm model: ` + BT.ISOTHERM_MODELS_SORTED.join(', '));
     const pars = get(c, 'params', null);
     if (pars === null) continue;
+    // A noble gas is a zero-capacity SSL (qs = 0, K forced to zero): its parameters are not ranged.
+    if (BT.INERT_GASES.includes(n === 1 ? g1 : g2)) continue;
     if (!isDict(pars)) { problems.push(`${ck}.params must be an object, got ${pyTypeOf(pars)}`); continue; }
     for (const [k, v] of Object.entries(pars)) {
       const rule = BT.ISOTHERM_PARAM_RULES[k];
@@ -135,7 +156,7 @@ export function prepareRequest(bodyIn) {
   const ignored = sorted(Object.keys(body).filter((k) => !ENGINE_KEYS.has(k) && k !== 'presetName'));
   const mode = get(body, 'mode', 'ads');
   let N_grid, t_run;
-  try { N_grid = pyInt(get(body, 'N_grid', 30)); } catch (e) {
+  try { N_grid = pyInt(get(body, 'N_grid', 40)); } catch (e) {
     if (e instanceof PyError && ['TypeError', 'ValueError'].includes(e.pyType))
       throw new HttpError(400, `N_grid must be a whole number, got ${pyRepr(get(body, 'N_grid', null))}.`);
     throw new HttpError(500, 'Internal Server Error');
@@ -226,5 +247,12 @@ export function paramsToStruct(p) {
   s.DL_custom = get(p, 'DL_custom', null) !== null ? pyFloat(p.DL_custom) : NaN;
   const im = get(p, 'isothermMode', 'IAST');
   s.isotherm_mode = im === 'IAST' ? 0 : im === 'competitive' ? 1 : -1;
+  const tm = get(p, 'thermalMode', null) || BT.THERMAL_DEFAULT;
+  s.thermal_mode = typeof tm === 'string' && has(BT.THERMAL_MODES, tm) ? BT.THERMAL_MODES[tm] : -1;
+  const dmm = get(p, 'dmMode', null) || BT.DM_DEFAULT;
+  s.dm_mode = typeof dmm === 'string' && has(BT.DM_MODES, dmm) ? BT.DM_MODES[dmm] : -1;
+  const inb = get(p, 'inletBC', null) || BT.INLET_DEFAULT;
+  s.inlet_bc = typeof inb === 'string' && has(BT.INLET_BCS, inb) ? BT.INLET_BCS[inb] : -1;
+  s.Dm_custom = get(p, 'Dm_custom', null) !== null ? pyFloat(p.Dm_custom) : NaN;
   return s;
 }

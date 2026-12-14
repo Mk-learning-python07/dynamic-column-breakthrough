@@ -1,5 +1,5 @@
 /* bt_post.c - post-processing of a solved trajectory (bt_engine.run_case after _solve_states,
- * mole_accumulation_for, flux_balance, breakthrough_loading_check) with numpy/scipy's integration rules. */
+ * inlet_face, bed_nodes, mole_accumulation_for, flux_balance, breakthrough_loading_check) with numpy's rules. */
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -97,30 +97,73 @@ double bt_simpson(const double *y, const double *x, int n)
 }
 
 /* mole_accumulation_for */
-static void mole_accum(const BtCaseFull *c, const double *yi, const double *yf, const double *xi, const double *xf,
-                       const double *Pi, const double *Pf, const double *Ti, const double *Tf, double qsat,
+/* inlet_face: y1, P, T at the inlet face exactly as the rhs sets them (half-cell Ergun for P, Danckwerts for
+ * y1 and T, velocity fixed at vF_s or, BT_INLET_MOLAR, molar inflow fixed), from the first-cell values; v5 = face velocity. */
+static void inlet_face(const BtCaseFull *c, double y1_0, double P_0, double T_0, double *y5, double *P5, double *T5,
+                       double *v5)
+{
+    const BtRhsCase *rc = &c->rhs;
+    const BtCase *e = &rc->erg;
+    double Tsafe = py_max(T_0, 50.0 / e->T0);
+    double Dm = rc->dm_mode == BT_DM_LOCAL ? bt_compute_Dm(Tsafe * e->T0, P_0 * e->P0, rc->M1, rc->M2, rc->v1, rc->v2)
+                                           : rc->Dm_const;
+    double Dl = bt_axial_dispersion(rc->disp_model, Dm, e->v0, 2 * rc->r_p, e->eps, rc->mu, e->rho_g0, rc->DL_custom);
+    double Pea = e->v0 * e->L / Dl, Peh = bt_thermal_peclet(e, P_0, Tsafe), v = rc->vF_s, dZ = rc->dZ;
+    for (int it = 0;; it++) {
+        *P5 = P_0 + bt_ergun_DP(e, v, P_0, T_0) * 0.5 * dZ;
+        *T5 = (T_0 + rc->TF_s * v * 0.5 * Peh * dZ) / (1 + v * Peh * 0.5 * dZ);
+        if (rc->inlet_bc != BT_INLET_MOLAR || it == BT_INLET_PASSES) break;
+        v = rc->vF_s * (rc->PF_s / rc->TF_s) * *T5 / *P5;
+    }
+    *y5 = (y1_0 + rc->y_f * v * Pea * dZ * 0.5) / (1 + v * Pea * dZ * 0.5);
+    if (v5) *v5 = v;
+}
+
+/* bed_nodes: profiles on [inlet face, N cell centres, outlet face]; faces carry their true values (inlet from
+ * inlet_face; outlet P = PF_s, y1 and T zero-gradient); loadings take the neighbouring cell's value.
+ * nd holds 6 arrays of N+2: y1, y2, x1, x2, P, T. */
+static void bed_nodes(const BtCaseFull *c, const double *s, double *nd)
+{
+    const int N = c->N, M = N + 2;
+    const double *y1 = s, *x1 = s + N, *P = s + 2 * N, *T = s + 3 * N, *x2 = s + 5 * N;
+    double *ny1 = nd, *ny2 = nd + M, *nx1 = nd + 2 * M, *nx2 = nd + 3 * M, *nP = nd + 4 * M, *nT = nd + 5 * M;
+    double y5, P5, T5;
+    inlet_face(c, y1[0], P[0], T[0], &y5, &P5, &T5, NULL);
+    ny1[0] = y5; nP[0] = P5; nT[0] = T5; nx1[0] = x1[0]; nx2[0] = x2[0];
+    for (int j = 0; j < N; j++) { ny1[j + 1] = y1[j]; nx1[j + 1] = x1[j]; nx2[j + 1] = x2[j]; nP[j + 1] = P[j]; nT[j + 1] = T[j]; }
+    ny1[M - 1] = y1[N - 1]; nP[M - 1] = c->PF_s; nT[M - 1] = T[N - 1]; nx1[M - 1] = x1[N - 1]; nx2[M - 1] = x2[N - 1];
+    for (int j = 0; j < M; j++) ny2[j] = 1.0 - ny1[j];
+}
+
+/* mole_accum: Haghpanah 2013 Eq. 46 made dimensional (x L on dZ, rho_s on the solid term), trapezoid over the
+ * bed nodes. comp 0 or 1. */
+static void mole_accum(const BtCaseFull *c, const double *ni, const double *nf, int comp, double qsat,
                        const double *Z, double *work, BtMB *mb)
 {
-    int N = c->N;
+    const int M = c->N + 2;
     double common = c->P0 * c->eps * c->bed_csa / (BT_R_GAS * c->T0);
     double solid = qsat * c->rho_s * (1 - c->eps) * c->bed_csa;
-    double *fi = work, *ff = work + N;
-    for (int j = 0; j < N; j++) {
-        ff[j] = common * (Pf[j] * yf[j] / Tf[j]) + solid * xf[j];
-        fi[j] = common * (Pi[j] * yi[j] / Ti[j]) + solid * xi[j];
+    double inv[2], sol[2];
+    const double *nn[2] = { ni, nf };
+    for (int s = 0; s < 2; s++) {
+        const double *y = nn[s] + comp * M, *x = nn[s] + (2 + comp) * M, *P = nn[s] + 4 * M, *T = nn[s] + 5 * M;
+        for (int j = 0; j < M; j++) work[j] = common * (P[j] * y[j] / T[j]) + solid * x[j];
+        inv[s] = bt_trapezoid(work, Z, M);
+        for (int j = 0; j < M; j++) work[j] = solid * x[j];
+        sol[s] = bt_trapezoid(work, Z, M);
     }
-    mb->mole_accum = bt_simpson(ff, Z, N) - bt_simpson(fi, Z, N);
+    mb->mole_accum = inv[1] - inv[0];
     mb->q_bt = mb->mole_accum / c->mass_ads;
+    mb->q_solid = (sol[1] - sol[0]) / c->mass_ads;
 }
 
 /* flux_balance (ref: BT_REF_N_ACC, BT_REF_N_IN or -1 = 'throughput') */
-static void flux_bal(const BtCaseFull *c, BtMB *mb, const double *y_out, double y_in, const double *P5,
+static void flux_bal(const BtCaseFull *c, BtMB *mb, const double *y_out, double y_in, const double *V5, const double *P5,
                      const double *T5, const double *v_out, const double *Pod, const double *Tod, const double *t,
                      int np, int ref, double *work)
 {
     double common = c->P0 * c->eps * c->bed_csa / (BT_R_GAS * c->T0);
-    double vin = c->vF_s;
-    for (int k = 0; k < np; k++) work[k] = vin * y_in * P5[k] / T5[k];
+    for (int k = 0; k < np; k++) work[k] = V5[k] * y_in * P5[k] / T5[k];
     mb->n_in = common * c->v0 * bt_trapezoid(work, t, np);
     for (int k = 0; k < np; k++) work[k] = v_out[k] * y_out[k] * Pod[k] / Tod[k];
     mb->n_out = common * c->v0 * bt_trapezoid(work, t, np);
@@ -158,12 +201,12 @@ int bt_postprocess(const BtCaseFull *c, int np, const double *tau, const double 
         *arr[k] = (double *)malloc(sizeof(double) * (np > 0 ? np : 1));
         if (!*arr[k]) { bt_result_free(r); return -1; }
     }
-    double *P5 = malloc(sizeof(double) * np), *T5 = malloc(sizeof(double) * np), *work = malloc(sizeof(double) * (np > 2 * N ? np : 2 * N));
-    double *Z = malloc(sizeof(double) * N), *y0 = malloc(sizeof(double) * n), *y2i = malloc(sizeof(double) * N);
-    double *y2f = malloc(sizeof(double) * N), *y2o = malloc(sizeof(double) * np), *Pod = malloc(sizeof(double) * np);
+    double *V5 = malloc(sizeof(double) * np), *P5 = malloc(sizeof(double) * np), *T5 = malloc(sizeof(double) * np), *work = malloc(sizeof(double) * (np > N + 2 ? np : N + 2));
+    double *Z = malloc(sizeof(double) * (N + 2)), *y0 = malloc(sizeof(double) * n), *ndi = malloc(sizeof(double) * 6 * (N + 2));
+    double *ndf = malloc(sizeof(double) * 6 * (N + 2)), *y2o = malloc(sizeof(double) * np), *Pod = malloc(sizeof(double) * np);
     double *Tod = malloc(sizeof(double) * np);
-    if (!P5 || !T5 || !work || !Z || !y0 || !y2i || !y2f || !y2o || !Pod || !Tod) {
-        free(P5); free(T5); free(work); free(Z); free(y0); free(y2i); free(y2f); free(y2o); free(Pod); free(Tod);
+    if (!V5 || !P5 || !T5 || !work || !Z || !y0 || !ndi || !ndf || !y2o || !Pod || !Tod) {
+        free(V5); free(P5); free(T5); free(work); free(Z); free(y0); free(ndi); free(ndf); free(y2o); free(Pod); free(Tod);
         bt_result_free(r); return -1;
     }
     const BtCase *e = &c->rhs.erg;
@@ -190,36 +233,37 @@ int bt_postprocess(const BtCaseFull *c, int np, const double *tau, const double 
         r->T50[k] = row[3 * N + idx50] * c->T0 - BT_T_STD;
         r->T75[k] = row[3 * N + idx75] * c->T0 - BT_T_STD;
         r->Tcustom[k] = idxc < 0 ? NAN : row[3 * N + idxc] * c->T0 - BT_T_STD;
-        double P0c = row[2 * N], T0c = row[3 * N];
-        double Peh0 = bt_thermal_peclet(e, P0c, T0c);
-        P5[k] = P0c + bt_ergun_DP(e, c->vF_s, P0c, T0c) * 0.5 * c->dZ;
-        T5[k] = (T0c + c->TF_s * c->vF_s * 0.5 * Peh0 * c->dZ) / (1 + c->vF_s * Peh0 * 0.5 * c->dZ);
-        Pod[k] = Pd; Tod[k] = Td;
+        double y5;
+        inlet_face(c, row[0], row[2 * N], row[3 * N], &y5, &P5[k], &T5[k], &V5[k]);
+        Pod[k] = c->PF_s; Tod[k] = Td;
         y2o[k] = 1.0 - r->y1_out[k];
     }
     bt_build_initial_condition(c, y0);
     const double *fin = Y + (size_t)(np - 1) * n;
-    for (int j = 0; j < N; j++) { y2i[j] = 1 - y0[j]; y2f[j] = 1 - fin[j]; }
-    bt_linspace(0, c->L, N, Z);
-    mole_accum(c, y0, fin, y0 + N, fin + N, y0 + 2 * N, fin + 2 * N, y0 + 3 * N, fin + 3 * N, c->qsat1, Z, work, &r->mb1);
-    mole_accum(c, y2i, y2f, y0 + 5 * N, fin + 5 * N, y0 + 2 * N, fin + 2 * N, y0 + 3 * N, fin + 3 * N, c->qsat2, Z, work,
-               &r->mb2);
-    flux_bal(c, &r->mb1, r->y1_out, c->y_f, P5, T5, r->v_out, Pod, Tod, r->t, np, BT_REF_N_ACC, work);
+    const int M = N + 2;
+    Z[0] = 0.0;
+    for (int j = 0; j < N; j++) Z[j + 1] = (j + 0.5) * (c->L / N);
+    Z[M - 1] = c->L;
+    bed_nodes(c, y0, ndi);
+    bed_nodes(c, fin, ndf);
+    mole_accum(c, ndi, ndf, 0, c->qsat1, Z, work, &r->mb1);
+    mole_accum(c, ndi, ndf, 1, c->qsat2, Z, work, &r->mb2);
+    flux_bal(c, &r->mb1, r->y1_out, c->y_f, V5, P5, T5, r->v_out, Pod, Tod, r->t, np, BT_REF_N_ACC, work);
     r->mb1.q_breakthrough = NAN; r->mb1.q_eq_target = NAN;
     /* comp 2: loading check (breakthrough_loading_check) keeps err_pct; flux closure only closure fields */
     {
         double solid = c->qsat2 * c->rho_s * (1 - c->eps) * c->bed_csa;
-        for (int j = 0; j < N; j++) work[j] = solid * fin[5 * N + j];
-        double mole_final = bt_simpson(work, Z, N);
+        for (int j = 0; j < M; j++) work[j] = solid * ndf[3 * M + j];
+        double mole_final = bt_trapezoid(work, Z, M);
         double qb = mole_final / c->mass_ads, qt = c->q2_eq_end;
         double scale = py_max(py_max(fabs(qt), fabs(qb)), 1e-12);
         BtMB f2 = r->mb2;
-        flux_bal(c, &f2, y2o, 1.0 - c->y_f, P5, T5, r->v_out, Pod, Tod, r->t, np, c->trace2 ? -1 : BT_REF_N_IN, work);
+        flux_bal(c, &f2, y2o, 1.0 - c->y_f, V5, P5, T5, r->v_out, Pod, Tod, r->t, np, c->trace2 ? -1 : BT_REF_N_IN, work);
         r->mb2.n_in = f2.n_in; r->mb2.n_out = f2.n_out; r->mb2.closure_pct = f2.closure_pct; r->mb2.closure_ref = f2.closure_ref;
         r->mb2.q_breakthrough = qb; r->mb2.q_eq_target = qt;
         r->mb2.err_pct = fabs(qt - qb) * 100 / scale;
     }
-    double Tbed = bt_simpson(fin + 3 * N, Z, N) / c->L * c->T0;
+    double Tbed = bt_trapezoid(ndf + 5 * M, Z, M) / c->L * c->T0;
     double q1a, q2a;
     bt_eq_loading(c, c->y_f, Tbed, &q1a, &q2a);
     r->T_bed_final_C = Tbed - BT_T_STD;
@@ -235,7 +279,7 @@ int bt_postprocess(const BtCaseFull *c, int np, const double *tau, const double 
                              r->T_out[np - 1] + BT_T_STD, &r->q1_iast, &r->q2_iast);
     r->q1_dynamic = r->q1_last[np - 1];
     r->q2_dynamic = r->q2_last[np - 1];
-    free(P5); free(T5); free(work); free(Z); free(y0); free(y2i); free(y2f); free(y2o); free(Pod); free(Tod);
+    free(V5); free(P5); free(T5); free(work); free(Z); free(y0); free(ndi); free(ndf); free(y2o); free(Pod); free(Tod);
     return 0;
 }
 

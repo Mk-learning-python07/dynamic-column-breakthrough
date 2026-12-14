@@ -204,6 +204,17 @@ int bt_build_case(const BtParams *p, BtCaseFull *c)
     c->P0 = c->P_Feed; c->T0 = c->T_Feed;
     c->VMAX = 100.0;
     c->Dm_feed = bt_compute_Dm(c->T_Feed, c->P_Feed, c->M1, c->M2, c->v1, c->v2);
+    c->dm_mode = p->dm_mode;
+    if (c->dm_mode < BT_DM_LOCAL || c->dm_mode > BT_DM_CUSTOM)
+        return fail(BT_CASE_ERR_DM, "dmMode must be one of ['custom', 'feed', 'local']");
+    c->Dm_custom = (c->dm_mode == BT_DM_CUSTOM) ? p->Dm_custom : NAN;
+    if (c->dm_mode == BT_DM_CUSTOM) {
+        if (isnan(c->Dm_custom) || !(1e-9 <= c->Dm_custom && c->Dm_custom <= 1e-2)) {
+            snprintf(g_err, sizeof g_err, "dmMode 'custom' needs Dm_custom between 1e-09 and 0.01 m2/s, got %g", c->Dm_custom);
+            return BT_CASE_ERR_DM;
+        }
+        c->Dm_feed = c->Dm_custom;
+    }
     c->dp_part = 2 * c->r_p;
     c->kappa = (4.0 / 150) * pow(c->eps, 2) * pow(c->r_p, 2) * c->P0 / (c->mu * c->v0 * c->L * pow(1 - c->eps, 2));
     c->ergA = 1 / c->kappa;
@@ -213,6 +224,13 @@ int bt_build_case(const BtParams *p, BtCaseFull *c)
     double M_mix_feed = (c->y_Feed * c->M1 + (1 - c->y_Feed) * c->M2) * 1e-3;
     c->rho_g0 = c->P0 * M_mix_feed / (BT_R_GAS * c->T0);
     c->use_inertial = p->use_inertial;
+    c->thermal_mode = p->thermal_mode;
+    c->inlet_bc = p->inlet_bc;
+    if (c->inlet_bc < BT_INLET_VELOCITY || c->inlet_bc > BT_INLET_MOLAR)
+        return fail(BT_CASE_ERR_THERMAL, "inletBC must be one of ['molar', 'velocity']");
+    if (c->thermal_mode < BT_THERMAL_NONISO || c->thermal_mode > BT_THERMAL_ISOTHERMAL)
+        return fail(BT_CASE_ERR_THERMAL, "thermalMode must be one of ['adiabatic', 'insulated', 'isothermal', 'nonisothermal']");
+
     c->disp_model = p->disp_model;
     if (c->disp_model < BT_DISP_R76 || c->disp_model > BT_DISP_CUSTOM)
         return fail(BT_CASE_ERR_DISP, "dispModel must be one of ['custom', 'edwards79', 'r76', 'wakao711', 'wicke78']");
@@ -292,6 +310,9 @@ int bt_build_case(const BtParams *p, BtCaseFull *c)
     r->mtc.M1 = c->M1; r->mtc.M2 = c->M2; r->mtc.kLDF1 = c->kLDF1; r->mtc.kLDF2 = c->kLDF2;
     r->mtc.use_knudsen_solo = c->use_knudsen_solo;
     r->N = c->N; r->isotherm_mode = c->isotherm_mode; r->disp_model = c->disp_model;
+    r->thermal_mode = c->thermal_mode;
+    r->inlet_bc = c->inlet_bc;
+    r->dm_mode = c->dm_mode; r->Dm_const = c->Dm_feed;
     r->inert1 = c->inert1; r->inert2 = c->inert2;
     r->dZ = c->dZ; r->M1 = c->M1; r->M2 = c->M2; r->v1 = c->v1; r->v2 = c->v2; r->r_p = c->r_p; r->mu = c->mu;
     r->DL_custom = c->DL_custom; r->rho_s = c->rho_s; r->Cp_s = c->Cp_s; r->Cp_ads = c->Cp_ads;

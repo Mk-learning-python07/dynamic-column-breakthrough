@@ -102,9 +102,14 @@ Heat of adsorption per component is one of:
 |---|---|---|
 | **Constant** | every model | one value you enter |
 | **Linear in $`q^{\ast}`$** | every model | $`\Delta H = m\,q^{\ast} + c`$ |
-| **From isotherm** | DSL, DSLF, DSBET | DSL and DSLF: occupancy-weighted blend of the two site energies. DSBET: the exact isosteric enthalpy from its own $`q(P,T)`$ by Clausius–Clapeyron, $`\Delta H = RT^2\,(\partial q/\partial T)_P\,/\,[P\,(\partial q/\partial P)_T]`$, which carries the multilayer constants as well |
+| **From isotherm (site-energy blend)** | DSL, DSLF, DSBET | DSL and DSLF: blend of the two site energies, each weighted by its site's loading at the component's partial pressure $`y_iP`$ in the cell. DSBET: the exact isosteric enthalpy from its own $`q(P,T)`$ by Clausius–Clapeyron, $`\Delta H = RT^2\,(\partial q/\partial T)_P\,/\,[P\,(\partial q/\partial P)_T]`$, which carries the multilayer constants as well |
+| **From isotherm (exact isosteric)** | DSL, DSLF | The isotherm's own isosteric heat at $`y_iP`$, in closed form: each site weighted by $`q_{s,k}\theta_k(1-\theta_k)`$, and on a concentration basis $`\Delta U_k - n_kRT`$ per site |
 
-The blend is correct only if the site energies are calorimetric; parameters
+Both isotherm modes take the site loadings at the partial pressure, which matters where a component is
+dilute, for example at the leading edge of a front. The exact form is the heat the isotherm implies; the
+blend is simpler and matches models that pass $`\Delta U`$ straight to the energy balance (Haghpanah 2013).
+Neither counts the other gas's share of the sites in a mixture. Both are correct only if the site energies are
+real (calorimetric, or fitted across temperatures); parameters
 fitted to loading alone carry no heat information, so prefer a measured value.
 A case saved with *From isotherm* and reloaded onto a single-site model is
 switched to a mode that model supports.
@@ -123,6 +128,15 @@ Getting this wrong is the single most common way to produce a plausible-looking
 but badly wrong breakthrough curve, because an affinity off by orders of
 magnitude still integrates to a smooth curve. The preset citations record which
 basis each published parameter set uses.
+
+**Entering published values.** Loadings are in mol/kg, which is mmol/g. Energies
+can be shown in J/mol or kJ/mol (the *Energy* dropdown beside the basis; values
+are stored in J/mol either way), and the heat of adsorption is negative for
+exothermic adsorption: a positive value is refused. Many papers give the affinity
+at one temperature rather than $`b_0`$; *Have b at a reference temperature?*
+under each component fills $`b_0 = b(T_{ref})\exp(\Delta E/RT_{ref})`$ from it,
+using the energy entered beside that affinity ($`\Delta H`$ or $`\Delta U`$, as
+labelled), in the basis and units shown.
 
 ## Saturation capacity
 
@@ -143,7 +157,9 @@ bypassed and the run reduces to single-component behaviour.
 
 - **IAST** (Myers & Prausnitz). Works with any of the thirteen models and is
   solved by a vectorised reduced-spreading-pressure iteration. The default for
-  every preset except Zeolite 13X and CALF-20.
+  every preset except Zeolite 13X and CALF-20. Basic mode offers Langmuir,
+  Dual-Site Langmuir, Sips, Dual-Site Sips (DSLF), Toth and Henry on every preset
+  and hides the mixing rule; picking Sips, DSLF or Toth switches it to IAST.
 - **Extended-Langmuir competitive** mixing, available for SSL and DSL only.
   Non-iterative, and it can differ noticeably from IAST for the weaker-adsorbing
   component, particularly when the two isotherm shapes differ. The Zeolite 13X

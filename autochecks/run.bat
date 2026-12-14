@@ -5,6 +5,7 @@ title Breakthrough Simulator - automated checks
 REM Headless checks - no browser, no clicking. See autochecks\README.md.
 REM     autochecks\run.bat              engine + frontend suites  (~60 s)
 REM     autochecks\run.bat --server     also the server API suite (~2 min)
+REM     autochecks\run.bat --ui         also the browser checks (ui_checks.py, needs playwright)
 REM Finds and activates the "btapp" conda environment the same way build.bat does.
 REM     set BT_CONDA_ENV=someotherenv
 REM     set BT_CONDA_ROOT=D:\tools\miniconda3
@@ -115,6 +116,15 @@ if /i "%~1"=="--server" (
 )
 
 echo.
+if /i "%~1"=="--ui" goto :ui
+if /i "%~2"=="--ui" goto :ui
+echo (browser checks: autochecks\run.bat --ui   or   python autochecks\ui_checks.py)
+goto :done
+:ui
+echo =============== BROWSER CHECKS ^(ui_checks.py; needs pip install playwright and python -m playwright install chromium^) ===============
+python autochecks\ui_checks.py
+if errorlevel 1 set "RC=1"
+:done
 if "%RC%"=="0" (
     echo ALL AUTOMATED CHECKS PASSED  !SKIPPED!
 ) else (

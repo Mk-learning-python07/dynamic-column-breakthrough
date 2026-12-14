@@ -57,19 +57,32 @@ cat > 'Adsorbent-Presets.md' <<'WIKIEOF'
 | Preset | System | Isotherm | Mixing | Properties from |
 |---|---|---|---|---|
 | **Zeolite 13X** (default) | CO₂/N₂ | DSL both | Competitive | Haghpanah et al. (2013), Table 3; isotherm from Wilkins & Rajendran (2019) |
-| **Activated Carbon** | CO₂/N₂ | Toth both | IAST | Dantas et al. (2011), Tables 1 and 8 |
+| **Activated Carbon** | CO₂/N₂ | Toth both | IAST | Dantas et al. (2011), Tables 1–3 and 8 (bed voidage 0.52); other bed and heat-transfer values are 13X defaults |
 | **CALF-20 (pellet)** | CO₂/N₂ | DSL (CO₂) / SSL (N₂) | Competitive | Nguyen et al. (2022), Table 2 |
 | **Mg-MOF-74** | CO₂/N₂ | — | IAST | Rajagopalan et al. (2016) — **isotherm parameters only** |
 | **UTSA-16** | CO₂/N₂ | — | IAST | Rajagopalan et al. (2016) — **isotherm parameters only** |
+| **Validation: 13X adiabatic** | CO₂/N₂ | DSL both | Competitive | Haghpanah et al. (2013), section 5: its own column, feed, adiabatic, Darcy, $`N_{grid}`$ 100, constant $`D_m`$ |
 | **Custom** | any | any | kept as set | Everything entered by you |
 
-For Zeolite 13X, Activated Carbon and CALF-20, bed and particle properties are
-taken directly from the cited paper. **Mg-MOF-74 and UTSA-16 are supplied with
-published isotherm parameters only**: no published source for their
-$`\rho_s`$, $`C_{p,s}`$ or particle properties has been confirmed, so selecting
-either preset leaves those fields at their current values, and the citation box
-says so. For these two presets, and for Custom, verify the Thermal & Transport
-and Column Geometry fields against your own material before relying on a run.
+For Zeolite 13X and CALF-20, bed and particle properties are taken directly from
+the cited paper. **Mg-MOF-74 and UTSA-16 are supplied with published isotherm
+parameters only**: no published source for their $`\rho_s`$, $`C_{p,s}`$ or
+particle properties has been confirmed. Every material value a preset does not
+give returns to the page default — the 13X pellet values of Haghpanah et al.
+(2013), Table 3 — rather than keeping whatever the previous preset set, and a
+yellow line under the preset names the borrowed values. For these presets, and
+for Custom, check the bed, particle and heat-transfer fields against your own
+material before relying on a run.
+
+Presets change the material, not the column: the default column (30.5 cm long,
+34.8 mm bore, about 200 g of 13X pellets), the feed and the grid stay as they are.
+Only the Haghpanah validation case sets its own column and operating point, and
+leaving it returns them to the defaults.
+
+Changing a gas after choosing a preset keeps the preset's isotherm parameters;
+the Checks panel warns until that component's isotherm is edited. Editing an
+isotherm value switches the preset picker to *Custom* and the note reads
+*Edited from the … preset*.
 
 Each preset also sets the mixture equilibrium rule. Zeolite 13X uses
 extended-Langmuir (competitive) mixing, because its dual-site constants share a
@@ -77,10 +90,14 @@ single pair of site capacities across CO₂ and N₂, the condition under which 
 extended-Langmuir rule is thermodynamically consistent. CALF-20 also uses
 competitive mixing, as in its source paper; its CO₂ loadings then match the
 measured binary loadings within 1.5 % from 5 to 80 % CO₂. The remaining presets
-use IAST. Either rule can be changed manually, and saved cases without a recorded
-rule load as IAST, so earlier cases reproduce their original results.
+use IAST. Either rule can be changed manually (in Basic, picking Sips, DSLF or
+Toth switches it to IAST), and saved cases without a recorded rule load as IAST,
+so earlier cases reproduce their original results.
 
-Each preset also sets the mass-transfer model: all five use macropore diffusion
+Presets do not set the thermal mode, except the Haghpanah validation case
+(adiabatic): Advanced starts non-isothermal and Basic starts isothermal.
+
+Each preset also sets the mass-transfer model: all five materials use macropore diffusion
 with molecular diffusion only, as in their source papers. Knudsen diffusion
 (molecular and Knudsen in series, Bosanquet) can be added in the Mass transfer
 step.
@@ -97,7 +114,7 @@ complete reference, from first launch to the governing equations.
 
 [**Open the web version**](https://mk-learning-python07.github.io/dynamic-column-breakthrough/) — nothing to install — or
 [**download the desktop app**](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/releases/latest)
-for Windows or Linux. Installation and first launch are covered in the
+for Windows (2026.09v6 is the last desktop release). Installation and first launch are covered in the
 [README](https://github.com/Mk-learning-python07/dynamic-column-breakthrough).
 
 ## Getting started
@@ -105,7 +122,7 @@ for Windows or Linux. Installation and first launch are covered in the
 | Page | Contents |
 |---|---|
 | **[Using the App](Using-the-App)** | Quick start, a guide to every tab, saving cases, exporting reports and overlaying experimental data |
-| **[Troubleshooting](Troubleshooting)** | The web version, Windows SmartScreen and antivirus, Linux extraction and glibc, solver warnings, download verification, startup diagnostics and log locations |
+| **[Troubleshooting](Troubleshooting)** | The web version, Windows SmartScreen and antivirus, solver warnings and grid ripple, download verification, startup diagnostics and log locations |
 
 ## Scientific basis
 
@@ -114,7 +131,7 @@ for Windows or Linux. Installation and first launch are covered in the
 | **[The Model](The-Model)** | Governing equations as implemented, dimensionless groups, momentum balance, numerical method and verification |
 | **[Isotherm Models](Isotherm-Models)** | Thirteen pure-component models, with IAST and extended-Langmuir mixture equilibrium |
 | **[Mass Transfer](Mass-Transfer)** | Linear-driving-force formulation, resistances in series and the five selectable modes |
-| **[Adsorbent Presets](Adsorbent-Presets)** | The five presets and the published source of every property |
+| **[Adsorbent Presets](Adsorbent-Presets)** | The five material presets, the Haghpanah validation case and the published source of every property |
 | **[Limitations](Limitations)** | The scope of the model; please read before quoting results |
 
 ## Reference
@@ -236,9 +253,14 @@ Heat of adsorption per component is one of:
 |---|---|---|
 | **Constant** | every model | one value you enter |
 | **Linear in $`q^{\ast}`$** | every model | $`\Delta H = m\,q^{\ast} + c`$ |
-| **From isotherm** | DSL, DSLF, DSBET | DSL and DSLF: occupancy-weighted blend of the two site energies. DSBET: the exact isosteric enthalpy from its own $`q(P,T)`$ by Clausius–Clapeyron, $`\Delta H = RT^2\,(\partial q/\partial T)_P\,/\,[P\,(\partial q/\partial P)_T]`$, which carries the multilayer constants as well |
+| **From isotherm (site-energy blend)** | DSL, DSLF, DSBET | DSL and DSLF: blend of the two site energies, each weighted by its site's loading at the component's partial pressure $`y_iP`$ in the cell. DSBET: the exact isosteric enthalpy from its own $`q(P,T)`$ by Clausius–Clapeyron, $`\Delta H = RT^2\,(\partial q/\partial T)_P\,/\,[P\,(\partial q/\partial P)_T]`$, which carries the multilayer constants as well |
+| **From isotherm (exact isosteric)** | DSL, DSLF | The isotherm's own isosteric heat at $`y_iP`$, in closed form: each site weighted by $`q_{s,k}\theta_k(1-\theta_k)`$, and on a concentration basis $`\Delta U_k - n_kRT`$ per site |
 
-The blend is correct only if the site energies are calorimetric; parameters
+Both isotherm modes take the site loadings at the partial pressure, which matters where a component is
+dilute, for example at the leading edge of a front. The exact form is the heat the isotherm implies; the
+blend is simpler and matches models that pass $`\Delta U`$ straight to the energy balance (Haghpanah 2013).
+Neither counts the other gas's share of the sites in a mixture. Both are correct only if the site energies are
+real (calorimetric, or fitted across temperatures); parameters
 fitted to loading alone carry no heat information, so prefer a measured value.
 A case saved with *From isotherm* and reloaded onto a single-site model is
 switched to a mode that model supports.
@@ -257,6 +279,15 @@ Getting this wrong is the single most common way to produce a plausible-looking
 but badly wrong breakthrough curve, because an affinity off by orders of
 magnitude still integrates to a smooth curve. The preset citations record which
 basis each published parameter set uses.
+
+**Entering published values.** Loadings are in mol/kg, which is mmol/g. Energies
+can be shown in J/mol or kJ/mol (the *Energy* dropdown beside the basis; values
+are stored in J/mol either way), and the heat of adsorption is negative for
+exothermic adsorption: a positive value is refused. Many papers give the affinity
+at one temperature rather than $`b_0`$; *Have b at a reference temperature?*
+under each component fills $`b_0 = b(T_{ref})\exp(\Delta E/RT_{ref})`$ from it,
+using the energy entered beside that affinity ($`\Delta H`$ or $`\Delta U`$, as
+labelled), in the basis and units shown.
 
 ## Saturation capacity
 
@@ -277,7 +308,9 @@ bypassed and the run reduces to single-component behaviour.
 
 - **IAST** (Myers & Prausnitz). Works with any of the thirteen models and is
   solved by a vectorised reduced-spreading-pressure iteration. The default for
-  every preset except Zeolite 13X and CALF-20.
+  every preset except Zeolite 13X and CALF-20. Basic mode offers Langmuir,
+  Dual-Site Langmuir, Sips, Dual-Site Sips (DSLF), Toth and Henry on every preset
+  and hides the mixing rule; picking Sips, DSLF or Toth switches it to IAST.
 - **Extended-Langmuir competitive** mixing, available for SSL and DSL only.
   Non-iterative, and it can differ noticeably from IAST for the weaker-adsorbing
   component, particularly when the two isotherm shapes differ. The Zeolite 13X
@@ -341,15 +374,24 @@ below before quoting results.
   below that range (Ruthven Ch. 8), where $`\beta=1-q^{\ast}/q_s`$ is reported on
   the Computed params tab. Several bundled presets lie below 0.5; Zeolite 13X,
   for example, sits at 0.34. A fitted $`k`$ absorbs this effect, so at low
-  $`\beta`$ the breakthrough *time* and capacity remain reliable, while the front
+  $`\beta`$ the breakthrough *time* and capacity are less affected, while the front
   *width* carries the greater uncertainty, because a linear driving force
   represents a self-sharpening front as somewhat too broad.
 - **Platforms.** The web version runs in any current browser, including on
-  macOS and ChromeOS. Desktop builds are provided for Windows and for Linux
-  (x86_64, glibc 2.28 or newer); there is no macOS desktop build.
+  Linux, macOS and ChromeOS. The 2026.09v6 desktop build is for Windows only (the
+  2026.09v5 Linux build remains on its release page). 2026.09v6 is
+  the last desktop release: later versions move to a hosted API with the web
+  interface.
 - **No bundled worked examples.** Presets supply isotherm parameters and, for
-  three of the five, bed properties; complete validated scenarios are not
-  included.
+  some materials, bed and heat-transfer properties; where a source gives none,
+  the 13X pellet values of Haghpanah et al. (2013) are used and the preset says
+  so. Complete validated scenarios are not included.
+- **Validation.** The engine has been compared with the published breakthrough
+  data of Ward & Pini (2022), Nguyen et al. (2022, CALF-20), Vysyaraju et al.
+  (2024) and Zafanelli et al. (2023); the How to page in the app lists the
+  results. The digitised data behind those comparisons are not distributed:
+  copyright in the published figures and data has not been cleared, and no
+  decision on sharing them has been taken.
 - **Intended use.** The simulator is intended for education and exploratory
   analysis. Validate outputs against your own data and apply engineering
   judgement before using them to inform design or decisions. The author accepts
@@ -376,7 +418,10 @@ Five modes are available:
 | **Film** | External film resistance alone, with $`k_f`$ from Wakao & Funazkri (1978) |
 | **Micropore** | Intracrystalline diffusion alone, with $`D_c`$ specified per component |
 | **Combined** | Any combination of film, macropore (with optional Knudsen) and micropore resistances, each selected individually |
-| **Constant k** | A previously fitted LDF constant entered directly, bypassing all diffusivity estimates |
+| **Constant k** | A previously fitted LDF constant entered directly, bypassing all diffusivity estimates. A value is required for both components; *Same k for both components* copies Component 1's |
+
+Basic mode offers Macropore (the preset's estimate) and Constant k; the other
+modes are in Advanced.
 
 The crystal radius $`r_c`$ is a property of the adsorbent rather than of the gas,
 so a single value applies to both components; only the micropore diffusivity
@@ -389,7 +434,9 @@ $`3<Re<10^4`$; outside that range the film coefficient is an extrapolation.
 
 The molecular diffusivity is estimated for the selected gas pair with the
 Fuller–Schettler–Giddings correlation and previewed live in the Mass transfer
-step. A **Reality Check** panel compares your $`h_{in}`$, $`h_{out}`$ and $`k_z`$ with
+step: by default once at the feed temperature and pressure, or as a constant you
+enter, or per cell at the local conditions (see [The Model](The-Model#axial-dispersion)).
+A **Reality Check** panel (Advanced, Heat transfer step) compares your $`h_{in}`$, $`h_{out}`$ and $`k_z`$ with
 three published correlations (Leva & Grummer 1948; Yagi & Kunii 1957; Sieder &
 Tate 1936), providing an independent check on fitted heat-transfer
 coefficients.
@@ -411,7 +458,8 @@ address, as with any website, and keeps it under its own privacy policy. Those f
 are the only requests the page makes. After that every calculation runs inside the
 browser tab: there is no server behind the page, so your inputs, data files and
 results have nowhere to be sent. Saved files are downloads to your computer; the
-case library, theme and unit choices are kept in your browser's local storage.
+case library, theme and unit choices are kept in your browser's local storage; the list of
+this session's runs is in the tab's session storage and is erased when the tab closes.
 The page runs in the browser's sandbox: it reads only the files you pick, and it
 has no update check.
 
@@ -455,8 +503,8 @@ reading any code:
 
 - **SHA-256 fingerprints** confirm that the file you received is exactly the
   file that was published.
-- **`requirements-lock.txt`** and **`requirements-lock-linux.txt`** record the
-  exact library versions each build was produced from.
+- **`requirements-lock.txt`** records the
+  exact library versions the Windows build was produced from.
 - **Network behaviour** can be confirmed with any network monitor: the desktop
   app makes no connections at all unless update checks are enabled, and a single
   weekly request to `api.github.com` if they are.
@@ -468,7 +516,7 @@ cat > 'References.md' <<'WIKIEOF'
 
 ## How to cite
 
-> Anand, M. (2026). *Dynamic Column Breakthrough Simulator* (Version 2026.09v5)
+> Anand, M. (2026). *Dynamic Column Breakthrough Simulator* (Version 2026.09v6)
 > [Computer software]. https://github.com/Mk-learning-python07/dynamic-column-breakthrough
 
 Please also cite the underlying sources for whichever preset and theory your
@@ -484,7 +532,7 @@ Every entry follows APA 7th edition. "Accessed" is the date the entry was last c
 
 | Reference | Used for | Accessed |
 |---|---|---|
-| Ruthven, D. M. (1984). *Principles of adsorption and adsorption processes*. Wiley. | Column mass/energy/momentum balances; all 'Ruthven Eq.' numbers; default axial dispersion D_L = 0.7D_m + 0.5v_0d_p (Eq 7.6) and Eqs 7.8/7.10; Knudsen + Bosanquet; LDF validity 1>β>0.5 | 2026-09-22 |
+| Ruthven, D. M. (1984). *Principles of adsorption and adsorption processes*. Wiley. | Column mass/energy/momentum balances; all 'Ruthven Eq.' numbers; default axial dispersion D_L = 0.7D_m + 0.5v_0d_p (Eq 7.6) and Eqs 7.8/7.10; Knudsen + Bosanquet; LDF validity 1>β>0.5; equilibrium breakthrough time t_bt (Eq 8.13); automatic run length: desorption characteristic speed at y1 = 0.01 % y_feed (Eq 8.10) | 2026-09-22 |
 | Wilkins, N. S., Rajendran, A., & Farooq, S. (2021). Dynamic column breakthrough experiments for measurement of adsorption equilibrium and kinetics. *Adsorption, 27*(3), 397–422. https://doi.org/10.1007/s10450-020-00269-6 | DCB framing; compilation of the thermal Reality Check correlations (Eqs 25–28) | 2026-09-22 |
 | Wilkins, N. S., Sawada, J. A., & Rajendran, A. (2022). Quantitative microscale dynamic column breakthrough apparatus for measurement of unary and binary adsorption equilibria on milligram quantities of adsorbents. *Industrial & Engineering Chemistry Research, 61*(20), 7032–7051. https://doi.org/10.1021/acs.iecr.2c00115 | Measured q* mass balance in Experimental validation | 2026-09-22 |
 
@@ -501,7 +549,7 @@ Every entry follows APA 7th edition. "Accessed" is the date the entry was last c
 | Fuller, E. N., Schettler, P. D., & Giddings, J. C. (1966). A new method for prediction of binary gas-phase diffusion coefficients. *Industrial & Engineering Chemistry, 58*(5), 18–27. https://doi.org/10.1021/ie50677a007 | Molecular diffusivity D_m | 2026-09-22 |
 | Ergun, S. (1952). Fluid flow through packed columns. *Chemical Engineering Progress, 48*(2), 89–94. | Pressure drop (momentum balance) | 2026-09-22 |
 | Wen, C. Y., & Yu, Y. H. (1966). A generalized method for predicting the minimum fluidization velocity. *AIChE Journal, 12*(3), 610–612. https://doi.org/10.1002/aic.690120343 | u_mf and fluidization margin (Computed params) | 2026-09-22 |
-| Leva, M., & Grummer, M. (1948). Heat transfer to gases through packed tubes: Effect of particle characteristics. *Industrial & Engineering Chemistry, 40*(3), 415–419. | h_in in thermal Reality Check (Eq 27) | — |
+| Leva, M., & Grummer, M. (1948). Heat transfer to gases through packed tubes: Effect of particle characteristics. *Industrial & Engineering Chemistry, 40*(3), 415–419. https://doi.org/10.1021/ie50459a012 | h_in in thermal Reality Check (Eq 27) | — |
 | Yagi, S., & Kunii, D. (1957). Studies on effective thermal conductivities in packed beds. *AIChE Journal, 3*(3), 373–381. https://doi.org/10.1002/aic.690030317 | k_z in thermal Reality Check (Eq 28) | 2026-09-22 |
 | Sieder, E. N., & Tate, G. E. (1936). Heat transfer and pressure drop of liquids in tubes. *Industrial & Engineering Chemistry, 28*(12), 1429–1435. https://doi.org/10.1021/ie50324a027 | External wall coefficient h_out = 0.027 Re^0.8 Pr^1/3 in the thermal Reality Check (Eq 26) | 2026-09-22 |
 
@@ -515,25 +563,25 @@ Every entry follows APA 7th edition. "Accessed" is the date the entry was last c
 
 | Reference | Used for | Accessed |
 |---|---|---|
-| Haghpanah, R., Majumder, A., Nilam, R., Rajendran, A., Farooq, S., Karimi, I. A., & Amanullah, M. (2013). Multiobjective optimization of a four-step adsorption process for postcombustion CO₂ capture via finite volume simulation. *Industrial & Engineering Chemistry Research, 52*(11), 4249–4265. https://doi.org/10.1021/ie302658y | Zeolite 13X preset: bed/particle properties (Table 3) | 2026-09-22 |
+| Haghpanah, R., Majumder, A., Nilam, R., Rajendran, A., Farooq, S., Karimi, I. A., & Amanullah, M. (2013). Multiobjective optimization of a four-step adsorption process for postcombustion CO₂ capture via finite volume simulation. *Industrial & Engineering Chemistry Research, 52*(11), 4249–4265. https://doi.org/10.1021/ie302658y | Zeolite 13X preset: bed/particle properties (Table 3), also the defaults for any value a preset's source does not give; velocity inlet boundary (Table 2, the 'Velocity' inlet option); 13X adiabatic validation case | 2026-09-22 |
 | Wilkins, N. S., & Rajendran, A. (2019). Measurement of competitive CO₂ and N₂ adsorption on Zeolite 13X for post-combustion CO₂ capture. *Adsorption, 25*(2), 115–133. https://doi.org/10.1007/s10450-018-00004-2 | Zeolite 13X preset: CO₂/N₂ DSL isotherms | 2026-09-22 |
 | Wilkins, N. S., McKinnon, D. M., Nguyen, T. T. T., Pai, K. N., Chachra, G., Song, P., Lotfollahzade Moghaddam, A., Toy, R., & Rezaei, S. (2025). An explicit dual-site BET isotherm model for the prediction of nonideal competitive and cooperative adsorption equilibrium. *Industrial & Engineering Chemistry Research, 64*(51), 24808–[end page]. https://doi.org/10.1021/acs.iecr.5c02627 | DSBET isotherm model | 2026-09-22 |
-| Dantas, T. L. P., Luna, F. M. T., Silva, I. J., Jr., Torres, A. E. B., de Azevedo, D. C. S., Rodrigues, A. E., & Moreira, R. F. P. M. (2011). Carbon dioxide–nitrogen separation through adsorption on activated carbon in a fixed bed. *Chemical Engineering Journal, 169*(1–3), 11–19. https://doi.org/10.1016/j.cej.2010.08.026 | Activated Carbon preset: Toth isotherms + bed properties (Tables 1, 8) | 2026-09-22 |
-| Rajagopalan, A. K., Avila, A. M., & Rajendran, A. (2016). Do adsorbent screening metrics predict process performance? A process optimisation based study for post-combustion capture of CO₂. *International Journal of Greenhouse Gas Control, 46*, 76–85. https://doi.org/10.1016/j.ijggc.2015.12.033 | Mg-MOF-74 and UTSA-16 presets: isotherm parameters only | 2026-09-22 |
+| Dantas, T. L. P., Luna, F. M. T., Silva, I. J., Jr., Torres, A. E. B., de Azevedo, D. C. S., Rodrigues, A. E., & Moreira, R. F. P. M. (2011). Carbon dioxide–nitrogen separation through adsorption on activated carbon in a fixed bed. *Chemical Engineering Journal, 169*(1–3), 11–19. https://doi.org/10.1016/j.cej.2010.08.026 | Activated Carbon preset: Toth isotherms + bed properties (Tables 1, 8); k_z, h_in, h_out not given, 13X defaults used | 2026-09-22 |
+| Rajagopalan, A. K., Avila, A. M., & Rajendran, A. (2016). Do adsorbent screening metrics predict process performance? A process optimisation based study for post-combustion capture of CO₂. *International Journal of Greenhouse Gas Control, 46*, 76–85. https://doi.org/10.1016/j.ijggc.2015.12.033 | Mg-MOF-74 and UTSA-16 presets: isotherm parameters only; bed, particle and heat-transfer values are 13X defaults | 2026-09-22 |
 | Nguyen, T. T. T., Lin, J.-B., Shimizu, G. K. H., & Rajendran, A. (2022). Separation of CO₂ and N₂ on a hydrophobic metal organic framework CALF-20. *Chemical Engineering Journal, 442*(Part 1), Article 136263. https://doi.org/10.1016/j.cej.2022.136263 | CALF-20 (pellet) preset: isotherms and properties (Table 2) | 2026-09-22 |
 
 ### Numerics
 
 | Reference | Used for | Accessed |
 |---|---|---|
-| Hindmarsh, A. C., Brown, P. N., Grant, K. E., Lee, S. L., Serban, R., Shumaker, D. E., & Woodward, C. S. (2005). SUNDIALS: Suite of nonlinear and differential/algebraic equation solvers. *ACM Transactions on Mathematical Software, 31*(3), 363–396. https://doi.org/10.1145/1089014.1089020 | SUNDIALS CVODE (primary integrator) | 2026-09-22 |
+| Hindmarsh, A. C., Brown, P. N., Grant, K. E., Lee, S. L., Serban, R., Shumaker, D. E., & Woodward, C. S. (2005). SUNDIALS: Suite of nonlinear and differential/algebraic equation solvers. *ACM Transactions on Mathematical Software, 31*(3), 363–396. https://doi.org/10.1145/1089014.1089020 | SUNDIALS CVODE (the integrator of both engines); stability-limit detection on the C engine; stall restart with a capped BDF order on both | 2026-09-22 |
 | Gardner, D. J., Reynolds, D. R., Woodward, C. S., & Balos, C. J. (2022). Enabling new flexibility in the SUNDIALS suite of nonlinear and differential/algebraic equation solvers. *ACM Transactions on Mathematical Software, 48*(3), Article 31. https://doi.org/10.1145/3539801 | SUNDIALS CVODE (current release) | 2026-09-22 |
-| Demmel, J. W., Gilbert, J. R., & Li, X. S. (1999). An asynchronous parallel supernodal algorithm for sparse Gaussian elimination. *SIAM Journal on Matrix Analysis and Applications, 20*(4), 915–952. https://doi.org/10.1137/S0895479897317685 | SuperLU_MT sparse linear solver inside CVODE | 2026-09-22 |
+| Demmel, J. W., Gilbert, J. R., & Li, X. S. (1999). An asynchronous parallel supernodal algorithm for sparse Gaussian elimination. *SIAM Journal on Matrix Analysis and Applications, 20*(4), 915–952. https://doi.org/10.1137/S0895479897317685 | SuperLU_MT sparse linear solver inside CVODE (Python engine) | 2026-09-22 |
 | Randall, C. R. (2024). *scikit-SUNDAE: Python bindings to SUNDIALS differential algebraic equation solvers* [Computer software] (SWR-24-137). https://github.com/NatLabRockies/scikit-sundae https://pypi.org/project/scikit-sundae/ | Python bindings to CVODE | 2026-09-22 |
 | Virtanen, P., Gommers, R., Oliphant, T. E., Haberland, M., Reddy, T., Cournapeau, D., Burovski, E., Peterson, P., Weckesser, W., Bright, J., van der Walt, S. J., Brett, M., Wilson, J., Millman, K. J., Mayorov, N., Nelson, A. R. J., Jones, E., Kern, R., Larson, E., . . . van Mulbregt, P. (2020). SciPy 1.0: Fundamental algorithms for scientific computing in Python. *Nature Methods, 17*(3), 261–272. https://doi.org/10.1038/s41592-019-0686-2 | Fallback integrators (solve_ivp LSODA/BDF), root finding | 2026-09-22 |
 | Harris, C. R., Millman, K. J., van der Walt, S. J., Gommers, R., Virtanen, P., Cournapeau, D., Wieser, E., Taylor, J., Berg, S., Smith, N. J., Kern, R., Picus, M., Hoyer, S., van Kerkwijk, M. H., Brett, M., Haldane, A., Fernández del Río, J., Wiebe, M., Peterson, P., . . . Oliphant, T. E. (2020). Array programming with NumPy. *Nature, 585*(7825), 357–362. https://doi.org/10.1038/s41586-020-2649-2 | Array computation throughout the engine | 2026-09-22 |
 
-### Fallback integrators
+### Fallback integrators (Python engine)
 
 | Reference | Used for | Accessed |
 |---|---|---|
@@ -597,6 +645,18 @@ time derivatives, so they are solved simultaneously at each step:
 \frac{\partial T_w}{\partial\tau}=\pi_1\frac{\partial^2 T_w}{\partial Z^2}+\pi_2\left(T-T_w\right)-\pi_3\left(T_w-T_{amb}\right)
 ```
 
+**Thermal modes.** The equations above are the **non-isothermal** mode (bed,
+wall and ambient), the default in Advanced. Three other modes change only the
+heat terms:
+
+| Mode | What changes |
+|---|---|
+| Insulated column | The wall stores heat and exchanges it with the bed, but loses none to the ambient ($`\pi_3=0`$, wall ends closed) |
+| Ideal adiabatic | No heat leaves the bed ($`\omega_4=0`$) and the wall is not modelled: the textbook adiabatic limit, with the hottest bed and the earliest breakthrough |
+| Isothermal | The bed is held at $`T_{feed}`$ ($`\partial T/\partial\tau=\partial T_w/\partial\tau=0`$); the heat of adsorption does not act. Basic starts in this mode, which needs no heat-transfer data |
+
+Energy closes to 0.02–0.04 % in all four modes.
+
 **Mass transfer (linear driving force)**
 
 ```math
@@ -641,14 +701,15 @@ entered in these fields gives a wrong thermal response.
 
 Every available correlation has the same form,
 $`D_L=\gamma_1 D_m+\tfrac{1}{2}d_p v_0`$, and differs only in $`\gamma_1`$. The
-correlations are listed under **Thermal & Transport**, each evaluated at the
-current operating point, and selected by clicking one.
+correlations are listed in the **Mass transfer** step, each evaluated at the
+current operating point, and selected by clicking one (Basic shows the basic
+correlation and Custom).
 
 | Correlation | $`\gamma_1`$ | When it applies |
 |---|---|---|
 | **Basic correlation, Ruthven Eq. 7.6** *(default)* | $`0.70`$ | $`D_L=0.7D_m+0.5\,v_0d_p`$, the book's basic correlation; a lower bound for a porous, strongly adsorbing system |
 | Wakao, Ruthven Eq. 7.11 | $`20/\varepsilon`$ | Porous particle carrying a strongly favourable isotherm. Ruthven is explicit that dispersion here is far larger than the nonporous correlations give |
-| Edwards–Richardson, Ruthven Eq. 7.9 | resolves $`1/Pe'`$ directly | Intermediate $`Re_p`$, where Ruthven Eq. 7.6 under-predicts dispersion |
+| Edwards–Richardson, Ruthven Eq. 7.9 | $`D_L=0.73D_m+\dfrac{0.5\,v_0d_p}{1+9.49\,D_m/(v_0d_p)}`$ | Intermediate $`Re_p`$, where Ruthven Eq. 7.6 under-predicts dispersion. Corrected in 2026.09v6: the earlier form tended to $`0.58\,v_0d_p`$ instead of $`0.73D_m`$ at low velocity |
 | Wicke, Ruthven Eq. 7.8 | $`0.45+0.55\varepsilon`$ | Voidage-corrected form of Ruthven Eq. 7.6 |
 | Custom $`D_L`$ | — | Your own value in m²/s, e.g. fitted to a tracer pulse, held constant along the bed; prefilled with the selected correlation's value |
 
@@ -661,6 +722,13 @@ deliberately, on a case you are prepared to re-fit.
 **Cases saved before `2026.09v3` carry no dispersion selection and load with the
 default, Ruthven Eq. 7.6** — the only correlation available then — so an old case
 reproduces its original numbers. The Logs tab records it.
+
+**Molecular diffusivity $`D_m`$.** Three modes: **Fuller at feed** (the
+Fuller–Schettler–Giddings value once at the feed temperature and pressure, held
+along the bed; the default since 2026.09v6), **constant** (your own value, for
+example a paper's), and **Fuller local** (re-evaluated in every cell at the local
+temperature and pressure, the method before 2026.09v6). Cases saved before
+2026.09v6 load as Fuller local and reproduce their numbers.
 
 One caveat the book attaches to the eddy term rather than to $`\gamma_1`$: by
 Ruthven Eq. 7.10, below $`R_p<0.15`$ cm the limiting Péclet number is particle-size
@@ -677,6 +745,13 @@ the bed pressure drop, reported in Computed params. When that drop is very
 small — below about $`10^{-6}`$ of the pressure between neighbouring grid
 cells — the velocities become too small for the solver to resolve and a run can
 stall; the app warns before the run and names the inputs that raise it.
+
+**Inlet boundary** (Advanced, Feed card, *Inlet holds*). **Velocity** (the
+default, Haghpanah et al. 2013, Table 2) fixes $`v=v_0`$ at the inlet face, so the
+bed takes in slightly more than $`Q_{feed}`$, by about the pressure-drop fraction.
+**Molar flow** fixes the face's molar flow to the feed's, as a mass-flow
+controller does: $`v=v_F(P_F/T_F)\,T/P`$, solved by four fixed-point passes. Both
+use the same face in the solver and in the reported inflow.
 
 **Ergun is the default.** Darcy is appropriate where $`Re_p`$ (Computed params)
 is small; when you use it, compare against Ergun before trusting the result.
@@ -698,7 +773,9 @@ difference shows that the inertial term matters for your case.
   lowers the order where a grid-scale oscillation would otherwise build up. If
   a run advances less than 0.1 % of its length in 5000 steps, CVODE is
   restarted from the current state with the order capped at 4; the time is
-  reported in the log. The same engine runs in the desktop app and, compiled to
+  reported in the log. The Python engine has the same safeguard: a run that
+  advances less than 0.1 % in 20 000 right-hand-side calls is re-run from the
+  start with the order capped at 3, then 2, before its fallbacks are tried. The same engine runs in the desktop app and, compiled to
   WebAssembly, in the browser.
 - **Python engine:** the earlier implementation of the same equations (CVODE
   through `scikit-sundae` with SuperLU_MT, and SciPy LSODA then BDF as
@@ -719,25 +796,33 @@ difference shows that the inertial term matters for your case.
 The finite-volume scheme is conservative: what leaves one cell enters the next,
 so moles are conserved at any cell count, and the mole-conservation check
 measures the time integration rather than the discretisation. The default is
-$`N=30`$. It is not grid-converged for the front shape: on the default column
-$`t_{5\%}`$ comes out 2–3 % earlier than at $`N=150`$ (numerical dispersion), while
-$`t_{50\%}`$ moves by about 1 %. Use a finer grid when fitting to measurements.
+$`N=40`$ (30 before 2026.09v6). It is not grid-converged for the front shape: on
+the default column $`t_{5\%}`$ moves by under 2 % between 30 and 100 cells
+(numerical dispersion makes a coarse grid early). Use a finer grid when fitting
+to measurements.
 
 On a coarse grid the outlet flow also shows a small periodic ripple before
 breakthrough, with a period equal to the time the front takes to cross one cell:
 each cell takes up most of its adsorbate, and releases its heat, as the front
-passes through it. On the default case the ripple is about 1.3 % of the flow at
-$`N=30`$, 0.7 % at $`N=60`$ and 0.3 % at $`N=100`$; solver tolerance has no effect
-on it. It does not affect breakthrough times or the mass balance.
+passes through it. On the default case the ripple is about 0.9 % of the flow at
+$`N=30`$, 0.3 % at $`N=60`$ and 0.05 % at $`N=100`$, and it is the same size with
+the bed held isothermal, so it is not a thermal effect; solver tolerance has no
+effect on it. It is largest on steep isotherms (13X, CALF-20), whose fronts are
+sharpest, and it does not affect the mass balance. Skarstrom, another
+finite-volume code, shows the same ripple at 30 cells.
 
 ## How results are checked
 
-The engine includes a built-in self-test of 144 checks covering isotherm
+The engine includes a built-in self-test of 170 checks covering isotherm
 limiting behaviour, IAST consistency, heat-of-adsorption signs, dimensionless
 group formation, and mass and energy closure; all pass, on both engines, for
 every published build.
 
-In addition, every run reports two checks. The loading the bed accumulated is set
+In addition, every run reports two checks. The bed inventory behind both is
+integrated by the trapezoid rule over the inlet face, the cell centres and the
+outlet face with their true values (Haghpanah et al. 2013, Eqs 43–46); before
+2026.09v6 the report placed the cell centres one cell too wide apart, and showed
+a CO₂ error of about 1 % for a solution that conserves mass to about 0.001 %. The loading the bed accumulated is set
 against the mixture equilibrium loading the isotherm gives at feed conditions,
 and, separately, the integrated inlet-minus-outlet flow is set against the
 change in bed inventory, per component. A discretisation or integration error
@@ -746,8 +831,13 @@ consistency checks on the numerics; they do not establish that the model is
 appropriate for your system.
 
 The default Zeolite 13X case uses the isotherm parameters measured by Wilkins &
-Rajendran (2019). To compare a run against a measurement, load the data through
-**Experimental validation**; the app reports RMSE, MAE and R².
+Rajendran (2019). The engine has been compared with the published breakthrough
+data of Ward & Pini (2022), Nguyen et al. (2022), Vysyaraju et al. (2024) and
+Zafanelli et al. (2023), and with the published simulation of Haghpanah et al.
+(2013); the How to page in the app gives the agreement. The digitised data are
+not distributed (see [Limitations](Limitations)). To compare a run against your
+own measurement, load the data through **Experimental validation**; the app
+reports RMSE, MAE and R².
 WIKIEOF
 echo "    The-Model.md"
 
@@ -800,7 +890,7 @@ seven sizes. Run
 `ie4uinit.exe -show`, or copy the file to a new name to confirm. A fresh
 download never shows this.
 
-## Both platforms
+## Desktop app
 
 **"This app is open in N tabs."**
 Information, not a fault. Opening the address again by hand gives you another
@@ -826,7 +916,6 @@ Read the log. It is written to `logs/app.log`:
 | Build | Log location |
 |---|---|
 | Windows | next to the `.exe`, falling back to `%LOCALAPPDATA%\BreakthroughSimulator\logs` |
-| Linux | in the extracted folder, beside `run-breakthrough-simulator.sh`, falling back to `~/.local/state/BreakthroughSimulator` |
 
 The first line of every run records the exact environment — Python, NumPy,
 SciPy, scikit-sundae, BLAS, the thread limits and the engine (`engine=C`) — and
@@ -852,8 +941,9 @@ change the model by hand the pre-flight check refuses the run and names the two
 ways out.
 
 **A run took many minutes or stopped early.**
-Solver robustness was improved again in `2026.09v5`, and the engine is 7–31×
-faster; please update to the latest release.
+Solver robustness was improved in `2026.09v5` (a compiled engine, 7–31× faster)
+and again in `2026.09v6` (stall detection on the Python engine); please update to
+the latest release.
 
 **"Low pressure drop" or "Very low pressure drop".**
 The pressure drop between neighbouring grid cells is below what the solver can
@@ -877,12 +967,20 @@ the solution was further off than that, so treat the run with suspicion and
 try a finer grid or check the inputs.
 
 **The breakthrough is a vertical line against the left-hand axis.**
-The run is correct; the simulated time window is simply too long. A weakly adsorbing bed saturates far
-sooner than a strong one: Activated Carbon at 0.24 bar CO₂ reaches equilibrium
-breakthrough in about 30 s against Zeolite 13X's 150 s, so the 12000 s default
-squeezes the whole front into the first fraction of a percent of the axis. The
-suggestion under $`t_{run}`$ gives the range worth using, and now also warns when
-the value is more than 100× the equilibrium breakthrough time.
+The run is correct; the simulated time window is long compared with the front.
+Charts open on **Front**, which shows the run up to just after the outlet
+settles; **Full run** shows all of it. With **Automatic run length** (always on in
+Basic, a box in Advanced) the run continues until the outlet is within 0.01 % of
+the feed and the temperatures have settled, which can be many times the
+breakthrough time. With a fixed $`t_{run}`$, the suggestion under it gives the
+range worth using and warns above 100× the equilibrium breakthrough time.
+
+**The outlet flow ripples before breakthrough.**
+A small regular ripple, one wiggle per grid cell the front crosses, comes from
+the grid, not from the column: a sharp front is narrower than one cell, so each
+cell takes up the adsorbate in turn. It is most visible on steep isotherms
+(13X, CALF-20) and shrinks as $`N_{grid}`$ rises (default 40); see
+[The Model](The-Model#numerics).
 
 **"This run was finished by the FALLBACK solver."**
 Only with the Python engine (`BT_ENGINE=py`, desktop app); the default C engine
@@ -912,8 +1010,10 @@ The C engine's CVODE, with its restart at a lower order, could not complete the
 run (with `BT_ENGINE=py`, all three of the Python engine's integrators refused
 it). If the message ends with a *low pressure drop* note, that is the cause;
 change the inputs it names. Otherwise, in the desktop app, the Python engine is
-worth one try: start the app with `BT_ENGINE=py` set (Windows: `set
-BT_ENGINE=py` in a command window, then start the `.exe` from it). The response carries the full run configuration — isotherm models and basis,
+worth one try: start the app with `BT_ENGINE=py` set (Command Prompt: `set
+BT_ENGINE=py`, then start the `.exe` from that window; PowerShell:
+`$env:BT_ENGINE="py"; .\BreakthroughSimulator-windows.exe`, since `set` does not
+set an environment variable in PowerShell). The response carries the full run configuration — isotherm models and basis,
 heat-of-adsorption mode, mass-transfer mode, momentum equation, gas pair, feed
 condition — and the same line is written to the log as `[simulate] config --`.
 Quote it when reporting the problem; the preset name alone does not identify a
@@ -946,50 +1046,11 @@ address it used is printed at startup and written to the log. `BT_PORT` and
 after the last tab closes: 20 s of grace in case the tab was only reloading,
 then shutdown with a 10 s hard limit (`BT_EXIT_GRACE`, `BT_SHUTDOWN_LIMIT`).
 
-## Linux
+## Linux and macOS
 
-**`./run-breakthrough-simulator.sh: Permission denied`.**
-The executable bit was lost — usually by copying through Windows, a zip tool or
-a network share. `bash run-breakthrough-simulator.sh` works regardless, or
-restore it: `chmod +x run-breakthrough-simulator.sh install.sh
-BreakthroughSimulator/BreakthroughSimulator`.
-
-**`bad interpreter: /usr/bin/env bash^M`.**
-Windows line endings in the script, not a missing interpreter. `sed -i 's/\r$//'
-run-breakthrough-simulator.sh`.
-
-**`GLIBC_2.XX not found`.**
-The Linux build needs glibc 2.28 or newer: Ubuntu 20.04, Debian 10,
-RHEL / Rocky / AlmaLinux 8, Fedora 29 and later. `ldd --version` shows yours.
-On an older distribution, use the web version.
-
-**Nothing happens, or the binary is not found.**
-The download is a folder, not a single file. The launcher needs
-`BreakthroughSimulator/_internal/` beside it, so extract the whole archive and
-keep the layout intact. Running the inner binary directly also works.
-
-**The application-menu entry does nothing.**
-`install.sh` writes absolute paths into the menu entry, so the entry breaks if
-the folder moves or was in a temporary location. Re-run `./install.sh` from the
-folder's current location. It refuses `/tmp` outright — use
-`./install.sh --copy-to "$HOME/Applications"` to relocate first. Remove an old
-entry with `./install.sh --uninstall`, or `--uninstall --purge` to delete the
-folder and logs too.
-
-**Upgrading from an earlier version.**
-Close the app, extract the new tarball and run its `install.sh`, with the same
-`--copy-to` destination if you used one. The previous installation — located
-through the menu entry, or already at the destination — is removed after a
-prompt (`--yes` skips it), so no files from the old version are left behind.
-Run logs are kept. A folder at the destination that is not an installation is
-never deleted; `install.sh` stops and says so.
-
-**The server starts but no browser opens.**
-The app looks for `$BROWSER`, then `xdg-open`, `gio`, `gnome-open`, `kde-open`,
-`x-www-browser`, and the common browsers by name. Install `xdg-utils` or set
-`$BROWSER` if none is present. Either way, open the address printed at startup
-yourself — `http://127.0.0.1:8000` unless that port was taken. The `[browser]` lines in the log say
-which opener was tried and how it failed.
+2026.09v6 has no Linux or macOS download: use the
+[web version](https://mk-learning-python07.github.io/dynamic-column-breakthrough/), which runs the same engine.
+The 2026.09v5 Linux build remains on its release page.
 
 ## Verifying your download
 
@@ -997,16 +1058,14 @@ Every release ships a `SHA256SUMS` file. Check the file you received against it
 before running:
 
 ```
-certutil -hashfile BreakthroughSimulator-windows.exe SHA256      Windows
-sha256sum -c SHA256SUMS --ignore-missing                         Linux
+certutil -hashfile BreakthroughSimulator-windows.exe SHA256
 ```
 
 Compare the result with the line for your file in `SHA256SUMS`. They must match
 exactly. If they do not, the file is not the one that was published — delete it.
 
-Each release also ships `requirements-lock.txt` (Windows) and
-`requirements-lock-linux.txt`, the exact library versions each build was made
-from.
+Each release also ships `requirements-lock.txt`, the exact library versions the
+Windows build was made from.
 WIKIEOF
 echo "    Troubleshooting.md"
 
@@ -1015,32 +1074,70 @@ cat > 'Using-the-App.md' <<'WIKIEOF'
 
 ## Quick start
 
-1. Leave the default preset **Zeolite 13X — CO₂/N₂** selected. Its isotherm
-   parameters are the ones measured by Wilkins & Rajendran (2019).
-2. Choose **Adsorption** or **Desorption** in the **Setup** step.
+1. On first launch choose **Basic** or **Advanced** (the switch in the header
+   changes it at any time and only changes what you see; hidden inputs keep their
+   values and are still used).
+2. Leave the default preset **Zeolite 13X — CO₂/N₂** selected (isotherm
+   parameters measured by Wilkins & Rajendran 2019), or load another literature
+   preset, and choose **Adsorption** or **Desorption** in the **Setup** step.
 3. Click **▶ Run Simulation** (header, or Next on **Run setup**; Ctrl + Enter
    works from anywhere).
-
-   The feed flow can be entered in SLPM, SCCM, NLPM, NmL/min, SCFH, SCFM (with an
-   editable reference temperature and pressure), LPM, mL/min, m³/h, mol/s or
-   mmol/min, or directly as the interstitial velocity $`v_0`$; the Flow card
-   shows the SLPM equivalent and the resulting $`v_0`$.
 4. The solve runs in the background — a separate process in the desktop app, a
    background thread in the web version — so the page stays responsive: edit
    fields while it works, or click **✕ Cancel** to stop it.
-5. When it finishes the **Results** page opens. Read the **Charts**,
-   **Mass balance**, **Computed params** and **Raw data** tabs.
+5. When it finishes the **Results** page opens on the summary tiles and charts.
+
+The feed flow can be entered in SLPM, SCCM, NLPM, NmL/min, SCFH, SCFM (with an
+editable reference temperature and pressure), LPM, mL/min, m³/h, mol/s or
+mmol/min, or directly as the interstitial velocity $`v_0`$; the Flow card shows
+the SLPM equivalent and the resulting $`v_0`$.
 
 The app follows your operating system's light or dark setting on first launch
-and remembers a manual choice after that — the toggle is in the header, and the
-charts follow it.
+and remembers a manual choice after that. Seven colour palettes, one of them
+colour-blind safe with its own line style and marker for every series, are
+chosen beside the light/dark toggle; reports and chart exports use the selected
+palette's light colours.
+
+## Basic and Advanced
+
+**Basic** shows what a breakthrough needs: the material, the gas pair, the feed,
+the column, the isotherms, the thermal mode and the mass-transfer rate.
+
+- **Isotherms:** Langmuir, Dual-Site Langmuir, Sips, Dual-Site Sips (DSLF), Toth
+  and Henry. Picking Sips, DSLF or Toth on a preset that uses extended-Langmuir
+  mixing switches the mixing rule to IAST and says so. Energies can be shown in
+  J/mol or kJ/mol (they are stored in J/mol), loadings are mol/kg (= mmol/g), and
+  *Have b at a reference temperature?* turns a paper's $`b(T_{ref})`$ into $`b_0`$.
+- **Column:** an inner-diameter box sits beside $`r_{in}`$, and the **mass of
+  adsorbent** can be typed in: the particle density is worked out from it with
+  $`\varepsilon_{bed}`$, $`L`$ and $`r_{in}`$ held. The default column (30.5 cm
+  long, 34.8 mm bore, about 200 g of 13X pellets) stays until you change it; lab
+  columns for a new material are usually smaller and run at 5–50 SCCM.
+- **Thermal mode:** Basic starts **isothermal**, which needs no heat-transfer
+  data; ideal adiabatic is the hot limit (no heat leaves the bed). A real column
+  lies between the two.
+- **Mass transfer:** Macropore (the preset's estimate) or a constant $`k`$,
+  optionally the same for both components.
+- **Run length:** automatic (see below).
+
+Each step ends with *Also used in this step: n values*, a collapsed list of the
+hidden inputs that act in this run, with **Change in Advanced**. **Advanced**
+shows every input. A case saved in one mode loads in the other with every value.
+
+**Automatic run length** (always in Basic, a box in Advanced). The app estimates
+a length from the isotherms, runs, and checks the end state: the outlet within
+0.01 % of the feed (adsorption) or below 0.01 % of it (desorption), with the
+temperatures steady to 0.5 K over the last tenth of the run. If the run has not
+finished it is repeated at twice the length (up to four times), and the length
+used is written back to $`t_{run}`$. The final loading then matches the isotherm,
+and a desorbed bed is clean.
 
 ## The layout
 
 - **Header:** Inputs / Results, theme, How to, Tour, Case menu, Run.
 - **Inputs:** Setup, Isotherms, Feed & column, Heat transfer, Mass transfer,
-  Run setup (case name, $`t_{run}`$, $`N_{grid}`$). The feed composition,
-  $`t_{run}`$ and $`N_{grid}`$ also have sliders. Back / Next or Alt + ← / →;
+  Run setup (case name, $`t_{run}`$, $`N_{grid}`$, 40 cells by default). The feed
+  composition, $`t_{run}`$ and $`N_{grid}`$ also have sliders. Back / Next or Alt + ← / →;
   Next on Run setup runs. Guided shows one step, All inputs shows every step.
 - **Checks:** a step shows a red count for improper inputs and a yellow ! for
   warnings; click it to jump to the field.
@@ -1051,15 +1148,26 @@ charts follow it.
   shows what it means.
 - **How to** opens the guide on its own page; **Esc** closes it.
 - **Case menu:** load, save, export, case library, credits.
+- **Tour:** a guided walk through the page, with the steps of the mode you are in.
 
 ## Results at a glance
 
-The top of the Results page summarises the run: the breakthrough time (or, in
-desorption, the bed-clearing time), the loading of each component against its
-equilibrium value, and the peak bed temperature. Each tile opens the tab behind
-it. Below them, **Can I trust this run?** reports mole conservation for each
-component, marked green below 5 %, amber to 10 % and red above, and the outlet
-state against mixture equilibrium, marked green below 2 %.
+The top of the Results page summarises the run:
+
+- **Breakthrough** (desorption: **bed clearing**) time $`t_5`$, with $`t_{50}`$, the
+  front width, the equilibrium breakthrough time and, in adsorption, the amount
+  **captured by $`t_5`$** in mmol/g with its share of the equilibrium loading at
+  the feed.
+- **Loading** of each component against its equilibrium value at feed
+  conditions (desorption: the CO₂ removed against the initial loading).
+- **Peak** (desorption: lowest) **bed temperature**; an isothermal run says so.
+
+Each tile opens the tab behind it. Below them, **Solver checks** reports the
+mole balance error for each component, marked green below 5 %, amber to 10 % and
+red above, and the outlet cell against mixture equilibrium, with the line *A
+model prediction from these inputs: check it against measured breakthrough data
+before using it for design.* These check the numerical solution, not whether the
+inputs describe your material.
 
 ## The tabs
 
@@ -1068,8 +1176,14 @@ outlet molar flow, column temperature profiles at three fixed axial positions (2
 the bed) plus an optional custom probe, outlet
 pressure, total outlet flow $`Q_{out}`$ in SLPM (with $`Q_{feed}`$ as a reference
 line), adsorbed loading in the last cell, and wall
-temperature. Every chart plots against real time or dimensionless $`\tau`$.
-Legends are placed automatically where they cover the least data.
+temperature. Every chart plots against real time, dimensionless $`\tau`$ or time
+per gram of adsorbent (**min/g**, as most adsorbent papers plot breakthrough).
+Charts open on **Front**, the run up to just after the outlet settles, and
+**Full run** shows all of it. **Time play** (Play, 1×/2×/4×, Reset, or drag the
+slider) draws every chart up to a chosen time with a cursor and reads out
+$`y_1`$, $`y_2`$, $`T`$ and $`q_1`$ there. Legends are placed automatically where
+they cover the least data. A small regular ripple in the outlet flow before
+breakthrough comes from the grid; see [The Model](The-Model#numerics).
 
 **Mass Balance.** Three blocks, in order of importance.
 
@@ -1077,16 +1191,17 @@ Legends are placed automatically where they cover the least data.
   mode, mixing rule, mass-transfer model, the integrator used,
   adsorbent mass, final bed temperature, $`q_i^{\ast}`$ at feed conditions and the
   equilibrium breakthrough times $`t_{bt,i}`$.
-- **Loading, one card per component (the result).** Moles accumulated in the
-  bed divided by the mass of adsorbent, against the mixture equilibrium
+- **Loading, one card per component (the result).** The change in the adsorbed
+  phase divided by the mass of adsorbent ($`q_{solid}`$; the card also lists
+  $`q_{bt}`$, which counts the gas held in the voids too), against the mixture equilibrium
   loading at feed conditions. This is the comparison that says whether the run
   reproduced the isotherm. It is a completeness measure, not an error: large on
-  a short run, and the fix is a longer $`t_{run}`$. Two targets
+  a short run, and the fix is a longer $`t_{run}`$ or the automatic run length. Two targets
   are given — isothermal at $`T_{feed}`$ and at the bed's actual final
   temperature — because they part company once wall heat loss has moved the bed
   off feed temperature. Below 5 % the bed reached equilibrium; 5–20 % it is still
   approaching; above 20 % the run ended well short.
-- **Mole conservation (supporting check).** One compact table for both
+- **Mole balance error (supporting check).** One compact table for both
   components: $`n_{in}`$, $`n_{out}`$, $`n_{in}-n_{out}`$, the bed inventory change
   $`n_{acc}`$ (adsorbed phase plus interparticle gas $`\varepsilon c`$), and the
   closure $`|n_{in}-n_{out}-n_{acc}|/n_{ref}`$. For Component 1, which the bed
@@ -1120,7 +1235,18 @@ your own folder to
 build a library of validation cases; the **Case library** tab also keeps a
 quick-access copy in the browser.
 
-**Export Report** (Case menu). Produces a formatted document — operating conditions,
+**This session's runs** (Case library tab). Every completed run is listed with
+its inputs and a summary ($`t_5`$, the amount captured, $`t_{50}`$, the
+temperature extreme, mole balance errors, run length), named from its inputs,
+for example `zeolite13x_ads_yF0.25_QF2SLPM_T22C_P0.95bar_noniso_N40_1405`. The
+curves are not stored: **Re-run** solves again. The list stays on your computer
+and the browser erases it when the tab closes; **Keep** copies a run's inputs to
+the Case library. Running the same inputs again moves the entry to the top.
+
+**Export Report** (Case menu). Produces a formatted document — a **summary** first
+(what was run in one sentence, $`t_5`$ with min/g, the amount captured, loadings,
+temperature, run length and whether it was set automatically, mole balance
+errors, where every input came from, and the model-prediction note), then operating conditions,
 isotherm setup with a *Binary equilibrium* block that names the mixing rule the
 run used and gives its equations, mass-transfer setup, mass balance, the
 equilibrium check, governing equations,
@@ -1129,7 +1255,9 @@ citations — which opens in a new tab. Use the browser's Print dialog to save i
 as PDF.
 
 **Logs.** A timestamped record of the run, including the engine that solved it
-and any warnings. An advanced view shows the full engine output for diagnosis.
+and any warnings. In Basic it lists what each run did in a few lines; *show
+every solver message* gives the full record. An advanced view shows the full
+engine output for diagnosis.
 
 **Warnings.** Some inputs are legal but hard for the solver or the checks. The
 app tells you, as a notification and in the Logs tab, and keeps the note with
@@ -1230,7 +1358,7 @@ echo "    Using-the-App.md"
 cat > '_Footer.md' <<'WIKIEOF'
 Dynamic Column Breakthrough Simulator ·
 [Latest release](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/releases/latest) ·
-CC BY 4.0 · Documentation for `2026.09v5`.
+CC BY 4.0 · Documentation for `2026.09v6`.
 Cite it as given on the [References](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/References) page.
 WIKIEOF
 echo "    _Footer.md"

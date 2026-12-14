@@ -6,7 +6,7 @@
 //
 // The C side is the same code as the desktop bt_core library; see core/README.md.
 
-export const EXPECTED_ABI = 15;
+export const EXPECTED_ABI = 18;
 
 // ---- minimal WASI preview1 imports: what wasi-libc needs for printf to stderr and time() ----------------------
 function makeWasi(getMemory, log) {

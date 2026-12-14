@@ -11,7 +11,7 @@ import sys
 
 import numpy as np
 
-ABI_VERSION = 15
+ABI_VERSION = 18
 
 ISO_FIELDS = ['qs', 'b0', 'dH', 't', 'c0', 'dH2', 'n', 'Ps', 'kH', 'dHH', 'nH', 'qsH', 'H',
               'qsb', 'qsd', 'd0', 'dHb', 'dHd', 'nb', 'nd',
@@ -20,7 +20,7 @@ ISO_MODELS = ['DSL', 'SSL', 'TOTH', 'LINEAR', 'ANTILANG', 'QUAD', 'SSLF',
               'DSLF', 'DSBET', 'FREUND', 'BET', 'TYPEV', 'SIPSH']
 BASIS = {'bar': 0, 'kPa': 1, 'concM3': 2, 'concL': 3}
 DISP = {'r76': 0, 'wicke78': 1, 'wakao711': 2, 'edwards79': 3, 'custom': 4}
-HEAT_MODES = {'const': 1, 'linearQ': 2}
+HEAT_MODES = {'const': 1, 'linearQ': 2, 'isosteric': 3}
 MTC_MODES = {'constant': 0, 'macropore': 1, 'film': 2, 'micropore': 3, 'combined': 4}
 RHS_ERRORS = {1: 'N_grid must be >= 3', 2: 'competitive mode needs SSL/DSL components', 3: 'out of memory'}
 
@@ -47,28 +47,28 @@ class BtMtc(C.Structure):
 
 
 RHS_DOUBLES = ('dZ', 'M1', 'M2', 'v1', 'v2', 'r_p', 'mu', 'DL_custom', 'rho_s', 'Cp_s', 'Cp_ads', 'eps_fac', 'h_in',
-               'r_in', 'qs0', 'Lv0', 'psi', 'pi1', 'pi2', 'pi3', 'Tamb_s', 'PF_s', 'TF_s', 'vF_s', 'y_f')
+               'r_in', 'qs0', 'Lv0', 'psi', 'pi1', 'pi2', 'pi3', 'Tamb_s', 'PF_s', 'TF_s', 'vF_s', 'y_f', 'Dm_const')
 
 
 class BtRhsCase(C.Structure):
     _fields_ = [('erg', BtCase), ('comp', BtIso * 2), ('heat', BtHeat * 2), ('mtc', BtMtc)] + \
-               [(k, C.c_int) for k in ('N', 'isotherm_mode', 'disp_model', 'inert1', 'inert2')] + \
+               [(k, C.c_int) for k in ('N', 'isotherm_mode', 'disp_model', 'inert1', 'inert2', 'thermal_mode', 'dm_mode', 'inlet_bc')] + \
                [(k, C.c_double) for k in RHS_DOUBLES]
 
 
 class BtParams(C.Structure):
     _fields_ = [(k, C.c_int) for k in ('mode', 'N_grid', 'flow_mode', 'use_inertial', 'disp_model', 'isotherm_mode',
-                                       'inert1', 'inert2', 'use_knudsen_solo')] + \
+                                       'inert1', 'inert2', 'use_knudsen_solo', 'thermal_mode', 'dm_mode', 'inlet_bc')] + \
                [(k, C.c_double) for k in ('t_run', 'y_Feed', 'T_Feed_C', 'P_Feed_bar', 'T_amb', 'Q_Feed', 'v0_input',
                                           'L_column', 'r_in', 'r_out', 'epsilon', 'epsilon_p', 'r_p', 'tort', 'mu',
                                           'rho_s', 'Cp_s', 'Cp_gas', 'k_z', 'h_in', 'h_out', 'rho_w', 'Cp_w', 'k_w',
                                           'M1', 'M2', 'v1', 'v2', 'r_pore', 'Dc1', 'Rc1', 'Dc2', 'Rc2', 'kLDF1',
-                                          'kLDF2', 'DL_custom', 'tProbePct')] + \
+                                          'kLDF2', 'DL_custom', 'tProbePct', 'Dm_custom')] + \
                [('comp', BtIso * 2), ('heat', BtHeat * 2), ('mtc', BtMtc)]
 
 
 CASE_INTS = ('N', 'inert1', 'inert2', 'use_knudsen_solo', 'use_inertial', 'trace2', 'mode', 'isotherm_mode',
-             'disp_model')
+             'disp_model', 'thermal_mode', 'dm_mode', 'inlet_bc')
 CASE_DOUBLES = ('y_Feed_input', 'y_Feed', 'dZ', 't_run', 'L', 'r_in', 'r_out', 'eps', 'eps_p', 'r_p', 'tort', 'mu',
                 'rho_s', 'Cp_s', 'Cp_gas', 'Cp_ads', 'k_z', 'h_in', 'h_out', 'rho_w', 'Cp_w', 'k_w', 'M1', 'M2', 'v1',
                 'v2', 'r_pore', 'Dc1', 'Rc1', 'Dc2', 'Rc2', 'kLDF1', 'kLDF2', 'tProbePct', 'T_Feed_C', 'P_Feed_bar',
@@ -77,7 +77,8 @@ CASE_DOUBLES = ('y_Feed_input', 'y_Feed', 'dZ', 't_run', 'L', 'r_in', 'r_out', '
                 'u_mf', 'u_super', 'fluid_ratio', 'eps_fac', 'psi', 'pi1', 'pi2', 'pi3', 'Lv0', 'bed_csa',
                 'mass_ads', 'P_bar_feed', 'q1e', 'q2e', 'bt1', 'bt2', 'beta1', 'tau_run', 'Tamb_s', 'PF_s', 'TF_s',
                 'vF_s', 'y_f', 'y2_feed', 'y1_0', 'x1_0', 'x2_0', 'q1_init', 'q2_init', 'P_0dim', 'T_0dim', 'Tw_0',
-                'q1_eq_start', 'q2_eq_start', 'q1_eq_end', 'q2_eq_end', 'q1_eq_swing', 'q2_eq_swing', 'dP_cell_rel')
+                'q1_eq_start', 'q2_eq_start', 'q1_eq_end', 'q2_eq_end', 'q1_eq_swing', 'q2_eq_swing', 'dP_cell_rel',
+                'Dm_custom')
 
 
 class BtCaseFull(C.Structure):
@@ -121,6 +122,10 @@ def params_to_struct(p):
     s.disp_model = DISP.get(p.get('dispModel', 'r76'), -1)
     s.DL_custom = float(p['DL_custom']) if p.get('DL_custom') is not None else float('nan')
     s.isotherm_mode = {'IAST': 0, 'competitive': 1}.get(p.get('isothermMode', 'IAST'), -1)
+    s.thermal_mode = _be.THERMAL_MODES.get(p.get('thermalMode') or _be.THERMAL_DEFAULT, -1)
+    s.dm_mode = _be.DM_MODES.get(p.get('dmMode') or _be.DM_DEFAULT, -1)
+    s.inlet_bc = _be.INLET_BCS.get(p.get('inletBC') or _be.INLET_DEFAULT, -1)
+    s.Dm_custom = float(p['Dm_custom']) if p.get('Dm_custom') is not None else float('nan')
     return s
 
 
@@ -167,7 +172,7 @@ def solve_cvode_c(cs, rtol=1e-6, atol=1e-9, jitter_seed=0, jitter_amp=1e-15, lib
 
 
 MB_DOUBLES = ('mole_accum', 'q_bt', 'n_in', 'n_out', 'err_pct', 'closure_pct')
-MB_DOUBLES2 = ('q_breakthrough', 'q_eq_target', 'err_pct_actualT', 'q_eq_actualT', 'T_bed_final_C')
+MB_DOUBLES2 = ('q_breakthrough', 'q_eq_target', 'err_pct_actualT', 'q_eq_actualT', 'T_bed_final_C', 'q_solid')
 REF_NAMES = {0: 'n_acc', 1: 'n_in', 2: 'n_out'}
 SERIES = ('t', 'tau', 'y1_out', 'x1_last', 'P_out', 'T_out', 'Tw_out', 'x2_last', 'q1_last', 'q2_last', 'v_out',
           'T25', 'T50', 'T75', 'Tcustom')
@@ -266,7 +271,7 @@ def solver_failure_message(msg, peak_v, VMAX, dp_warn):
     return ("Every available solver failed on this case. SUNDIALS CVODE (C engine): "
             f"{msg}. What to try, in order: a shorter t_run, and a check that the isotherm "
             "parameters suit the temperature and pressure of this run. (Diagnostic: peak |velocity| reached "
-            f"{peak_v:.4g} m/s against VMAX={VMAX:g} m/s.)" + (f" {dp_warn}" if dp_warn else ""))
+            f"{peak_v:.4g} x v0 against VMAX={VMAX:g} x v0.)" + (f" {dp_warn}" if dp_warn else ""))
 
 
 def assemble_result(p, raw, solve_dt, dp_warn):
@@ -286,6 +291,7 @@ def assemble_result(p, raw, solve_dt, dp_warn):
     for k in CASE_DOUBLES:
         setattr(c, k, float(cs[k]))
     c.tProbePct, c.DL_custom, c.beta1 = nanok(c.tProbePct), nanok(c.DL_custom), nanok(c.beta1)
+    c.Dm_custom = nanok(c.Dm_custom)
     c.N = int(cs['N'])
     c.inert1, c.inert2 = bool(cs['inert1']), bool(cs['inert2'])
     c.use_inertial, c.trace2 = bool(cs['use_inertial']), bool(cs['trace2'])
@@ -299,6 +305,12 @@ def assemble_result(p, raw, solve_dt, dp_warn):
     c.hCfg2 = p.get('heatCfg2') or {'mode': 'auto'}
     c.disp_model = p.get('dispModel', be.DISP_DEFAULT)
     c.isotherm_mode = p.get('isothermMode', 'IAST')
+    c.thermal = p.get('thermalMode') or be.THERMAL_DEFAULT
+    c.thermal_mode = be.THERMAL_MODES[c.thermal]
+    c.dm = p.get('dmMode') or be.DM_DEFAULT
+    c.dm_mode = be.DM_MODES[c.dm]
+    c.inlet = p.get('inletBC') or be.INLET_DEFAULT
+    c.inlet_bc = be.INLET_BCS[c.inlet]
 
     m1, m2 = raw['mb1'], raw['mb2']
     tier = 'SUNDIALS CVODE (C engine)'
@@ -319,11 +331,11 @@ def assemble_result(p, raw, solve_dt, dp_warn):
     for k in ('x1_last', 'P_out', 'T_out', 'Tw_out', 'x2_last', 'q1_last', 'q2_last', 'v_out', 'T25', 'T50', 'T75',
               'Tcustom'):
         setattr(r, k, out[k])
-    r.mb1 = {'mole_accum': m1['mole_accum'], 'q_bt': m1['q_bt'], 'n_in': m1['n_in'], 'n_out': m1['n_out'],
+    r.mb1 = {'mole_accum': m1['mole_accum'], 'q_bt': m1['q_bt'], 'q_solid': m1['q_solid'], 'n_in': m1['n_in'], 'n_out': m1['n_out'],
              'err_pct': m1['err_pct'], 'closure_pct': m1['closure_pct'], 'closure_ref': REF_NAMES[m1['closure_ref']],
              'T_bed_final_C': m1['T_bed_final_C'], 'q1_eq_end_actualT': m1['q_eq_actualT'],
              'err_pct_actualT': m1['err_pct_actualT']}
-    r.mb2 = {'mole_accum': m2['mole_accum'], 'q_bt': m2['q_bt'], 'q_breakthrough': m2['q_breakthrough'],
+    r.mb2 = {'mole_accum': m2['mole_accum'], 'q_bt': m2['q_bt'], 'q_solid': m2['q_solid'], 'q_breakthrough': m2['q_breakthrough'],
              'q_eq_target': m2['q_eq_target'], 'err_pct': m2['err_pct'], 'n_in': m2['n_in'], 'n_out': m2['n_out'],
              'closure_pct': m2['closure_pct'], 'closure_ref': REF_NAMES[m2['closure_ref']], 'trace': bool(c.trace2),
              'T_bed_final_C': m2['T_bed_final_C'], 'q_eq_target_actualT': m2['q_eq_actualT'],
@@ -337,7 +349,7 @@ def assemble_result(p, raw, solve_dt, dp_warn):
     nfev = int(info['nfev']) + int(info['nfev_jac'])
     print(f"[run_case] sim ended -- {tier} solve took {solve_dt:.2f}s | nfev={nfev} njev={int(info['njev'])}"
           + (f" | avg {solve_dt / nfev * 1e6:.1f} us/rhsfn-call" if nfev else "")
-          + f" | peak |velocity| seen: {info['peak_v']:.4g} m/s (VMAX={cs['VMAX']:g})", flush=True)
+          + f" | peak |velocity| seen: {info['peak_v']:.4g} x v0 (VMAX={cs['VMAX']:g} x v0)", flush=True)
     print(f"[run_case] solver -- used=cvode fallback=False constraints={'on' if c.use_inertial else 'off'} "
           f"n_unknowns={n} | cvode:ok {round(solve_dt, 2)}s ({int(info['npoints'])} steps) | engine=C band LU, "
           f"{int(info['ngroups'])} Jacobian groups", flush=True)
@@ -408,6 +420,9 @@ def rhs_case_to_struct(c):
     if c.isotherm_mode not in ('IAST', 'competitive'):
         raise ValueError(f"isothermMode must be 'IAST' or 'competitive', got '{c.isotherm_mode}'.")
     s.isotherm_mode = 1 if c.isotherm_mode == 'competitive' else 0
+    s.thermal_mode = int(getattr(c, 'thermal_mode', 0))
+    s.dm_mode = int(getattr(c, 'dm_mode', 0))
+    s.inlet_bc = int(getattr(c, 'inlet_bc', 0))
     if c.disp_model not in DISP:
         raise ValueError(f"Unknown dispModel {c.disp_model!r}. Expected one of: " + ", ".join(sorted(DISP)))
     s.disp_model = DISP[c.disp_model]
@@ -417,7 +432,7 @@ def rhs_case_to_struct(c):
             raise ValueError(f"custom D_L must be in (0, {_be.DL_CUSTOM_MAX:g}] m2/s, got {c.DL_custom!r}")
     s.inert1, s.inert2 = int(bool(c.inert1)), int(bool(c.inert2))
     for k in RHS_DOUBLES:
-        setattr(s, k, _f(getattr(c, k)))
+        setattr(s, k, _f(c.Dm_feed if k == 'Dm_const' else getattr(c, k)))
     return s
 
 

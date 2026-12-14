@@ -24,15 +24,24 @@ below before quoting results.
   below that range (Ruthven Ch. 8), where $`\beta=1-q^{\ast}/q_s`$ is reported on
   the Computed params tab. Several bundled presets lie below 0.5; Zeolite 13X,
   for example, sits at 0.34. A fitted $`k`$ absorbs this effect, so at low
-  $`\beta`$ the breakthrough *time* and capacity remain reliable, while the front
+  $`\beta`$ the breakthrough *time* and capacity are less affected, while the front
   *width* carries the greater uncertainty, because a linear driving force
   represents a self-sharpening front as somewhat too broad.
 - **Platforms.** The web version runs in any current browser, including on
-  macOS and ChromeOS. Desktop builds are provided for Windows and for Linux
-  (x86_64, glibc 2.28 or newer); there is no macOS desktop build.
+  Linux, macOS and ChromeOS. The 2026.09v6 desktop build is for Windows only (the
+  2026.09v5 Linux build remains on its release page). 2026.09v6 is
+  the last desktop release: later versions move to a hosted API with the web
+  interface.
 - **No bundled worked examples.** Presets supply isotherm parameters and, for
-  three of the five, bed properties; complete validated scenarios are not
-  included.
+  some materials, bed and heat-transfer properties; where a source gives none,
+  the 13X pellet values of Haghpanah et al. (2013) are used and the preset says
+  so. Complete validated scenarios are not included.
+- **Validation.** The engine has been compared with the published breakthrough
+  data of Ward & Pini (2022), Nguyen et al. (2022, CALF-20), Vysyaraju et al.
+  (2024) and Zafanelli et al. (2023); the How to page in the app lists the
+  results. The digitised data behind those comparisons are not distributed:
+  copyright in the published figures and data has not been cleared, and no
+  decision on sharing them has been taken.
 - **Intended use.** The simulator is intended for education and exploratory
   analysis. Validate outputs against your own data and apply engineering
   judgement before using them to inform design or decisions. The author accepts

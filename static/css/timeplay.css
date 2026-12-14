@@ -1,0 +1,5 @@
+.timeplay { display:none; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+.timeplay .mtc-tab { flex:none; padding:5px 14px; margin:0; border:1px solid var(--line); background:var(--input-bg); border-radius:8px; }
+.timeplay input[type="range"] { flex:1 1 220px; min-width:160px; accent-color:var(--accent); }
+.timeplay select { background:var(--input-bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:4px 8px; }
+.timeplay .tp-readout { flex:1 1 100%; margin:0; font-variant-numeric:tabular-nums; }

@@ -271,7 +271,7 @@ def check_server():
             return
         ok(f"server started on port {port}")
 
-        for path, want in [("/", 200), ("/static/css/app.css", 200),
+        for path, want in [("/", 200), ("/static/css/app.css", 200), ("/static/css/palettes.css", 200),
                            ("/vendor/katex/katex.min.js", 200),
                            ("/static/js/01-constants.js", 200),
                            ("/static/js/12-main.js", 200),

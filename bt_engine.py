@@ -820,16 +820,48 @@ def _isosteric_numeric(model, p, P_bar, T):
     return out
 
 
+def _isosteric_dual_site(model, p, P_bar, T):
+    """Exact isosteric heat of a DSL/DSLF isotherm, RT^2 (dq/dT)_P / [P (dq/dP)_T] in closed form:
+    each site weighted by q_s,k theta_k (1 - theta_k), and on a concentration basis the n_k RT that
+    the (RT)^-n conversion adds to the temperature dependence of b_k.
+
+    Inputs:
+        model : str - 'DSL' or 'DSLF'
+        p     : dict - isotherm parameters
+        P_bar : float|ndarray - (partial) pressure [bar]
+        T     : float|ndarray - temperature [K]
+    Outputs:
+        dH : float|ndarray - isosteric enthalpy [J/mol] (negative = exothermic)
+    """
+    bs = p.get('_basis', 'bar')
+    cb = 1.0 if bs in ('concM3', 'concL') else 0.0
+    nb, nd = (1.0, 1.0) if model == 'DSL' else (p['nb'], p['nd'])
+    b = aff_bar(p['b0'], p['dHb'], bs, T, nb)
+    d = aff_bar(p['d0'], p['dHd'], bs, T, nd)
+    Xb, Xd = P_bar ** nb, P_bar ** nd
+    tb = b * Xb / (1 + b * Xb)
+    td = d * Xd / (1 + d * Xd)
+    wb = p['qsb'] * tb * (1 - tb)
+    wd = p['qsd'] * td * (1 - td)
+    RT = R_GAS * T
+    hb = p['dHb'] - cb * nb * RT
+    hd = p['dHd'] - cb * nd * RT
+    den = wb * nb + wd * nd
+    lim = (p['qsb'] * hb + p['qsd'] * hd) / max(p['qsb'] * nb + p['qsd'] * nd, 1e-300)
+    return np.where(den > 0, (wb * hb + wd * hd) / np.where(den > 0, den, 1.0), lim)
+
+
 def isosteric_heat(model, p, P_bar, T, hcfg, q_star):
-    """Heat of adsorption for the energy balance: user 'const'/'linearQ' config if set,
-    else occupancy-weighted site dH (DSL/DSLF), numeric for DSBET, or p['dH'].
+    """Heat of adsorption for the energy balance: user 'const'/'linearQ' config if set; 'isosteric'
+    gives the exact isosteric heat of a DSL/DSLF; else ('auto') the occupancy-weighted site dH (DSL/DSLF),
+    numeric for DSBET, or p['dH'].
 
     Inputs:
         model  : str - isotherm model key
         p      : dict - isotherm parameters
         P_bar  : float|ndarray - pressure [bar]
         T      : float|ndarray - temperature [K]
-        hcfg   : dict|None - heat config {'mode':'const'|'linearQ'|'auto',...}
+        hcfg   : dict|None - heat config {'mode':'const'|'linearQ'|'auto'|'isosteric',...}
         q_star : float|ndarray|None - equilibrium loading for linearQ mode [mol/kg]
     Outputs:
         dH : float|ndarray - adsorption enthalpy [J/mol], shaped like P_bar
@@ -843,6 +875,9 @@ def isosteric_heat(model, p, P_bar, T, hcfg, q_star):
         if hcfg.get('mode') == 'linearQ':
             q = 0.0 if q_star is None else q_star
             return hcfg['m'] * q + hcfg['c'] * shape_like
+
+    if hcfg is not None and hcfg.get('mode') == 'isosteric' and model in ('DSL', 'DSLF'):
+        return _isosteric_dual_site(model, p, P_bar_arr, T) * shape_like
 
     bs = p.get('_basis', 'bar')
     if model == 'DSL':
@@ -1290,11 +1325,27 @@ Y1_NEG_REFLECT = 1e-5
 # accurately (rtol 1e-6) than the difference that drives the flow: velocities turn into noise and the run can stall.
 DP_CELL_WARN = 1e-6
 DISP_DEFAULT = 'r76'
+# Floor on the partial pressure at which the heat of adsorption is evaluated [bar]: keeps the site weights of a
+# component that is absent from a cell (y_i = 0) at their Henry-law limit instead of 0/0.
+P_HEAT_MIN_BAR = 1e-12
+# Heat-transfer mode of the column. 0 is the full model (bed <-> wall <-> ambient); the others switch terms
+# off in the rhs and leave every other line unchanged, so mode 0 reproduces the earlier engine exactly.
+#   insulated  : no heat to the surroundings (h_out term off, wall ends zero-flux); the wall still stores heat
+#   adiabatic  : no heat leaves the bed (bed -> wall term off); the wall is not modelled (Tw held)
+#   isothermal : bed held at T_feed (dT = 0, pressure balance without the thermal coupling); wall held
+THERMAL_MODES = {'nonisothermal': 0, 'insulated': 1, 'adiabatic': 2, 'isothermal': 3}
+THERMAL_DEFAULT = 'nonisothermal'
+# Molecular diffusivity D_m (feeds the LDF rate and axial dispersion). 'feed' (the default) evaluates Fuller
+# once at feed T and P and holds it along the bed; 'custom' holds a user value (e.g. a paper's stated constant);
+# 'local' evaluates Fuller at each cell's T and P on every rhs call (the engine before the modes existed).
+DM_MODES = {'local': 0, 'feed': 1, 'custom': 2}
+DM_DEFAULT = 'feed'
+DM_CUSTOM_MIN, DM_CUSTOM_MAX = 1e-9, 1e-2
 
 
 def axial_dispersion(model, Dm, v_int, dp, eps, mu, rho_g_mass, DL_custom=None):
     """Axial dispersion D_L = gamma1*Dm + 0.5*v*dp (Ruthven Ch.7): r76, wicke78,
-    wakao711, Edwards-Richardson via 1/Pe', or a validated custom constant.
+    wakao711, Edwards-Richardson (Ruthven Eq. 7.9, -> 0.73 Dm at low v), or a validated custom constant.
 
     Inputs:
         model      : str - 'r76'|'wicke78'|'edwards79'|'wakao711'|'custom'
@@ -1320,11 +1371,10 @@ def axial_dispersion(model, Dm, v_int, dp, eps, mu, rho_g_mass, DL_custom=None):
     if model == 'wakao711':
         return (20.0 / eps) * Dm + eddy
     if model == 'edwards79':
-        Re = dp * rho_g_mass * np.abs(eps * v_int) / mu
-        Sc = mu / (rho_g_mass * Dm + 1e-30)
-        x = 0.73 / np.maximum(Re * Sc, 1e-12)
-        inv_Pe = x / (1.0 + 13.0 * x) + 0.5
-        return inv_Pe * v_int * dp
+        # Ruthven Eq. 7.9: D_L/(v dp) = g1 Dm/(v dp) + 1/(Pe_inf (1 + beta g1 Dm/(v dp))), g1 0.73, beta 13,
+        # Pe_inf 2 (Dm/(v dp) = eps/(Re Sc) with Re on the superficial velocity). -> 0.73 Dm as v -> 0.
+        vd = np.abs(v_int) * dp
+        return 0.73 * Dm + 0.5 * vd * vd / (vd + 13.0 * 0.73 * Dm + 1e-300)
     raise ValueError(f"Unknown dispModel {model!r}. Expected one of: "
                      + ", ".join(sorted(DISP_MODELS)))
 
@@ -1615,6 +1665,16 @@ def build_case(p):
     c.VMAX = 100.0
 
     c.Dm_feed = compute_Dm(c.T_Feed, c.P_Feed, c.M1, c.M2, c.v1, c.v2)
+    c.dm = p.get('dmMode') or DM_DEFAULT
+    if c.dm not in DM_MODES:
+        raise ValueError(f"dmMode must be one of {sorted(DM_MODES)}, got '{c.dm}'.")
+    c.dm_mode = DM_MODES[c.dm]
+    c.Dm_custom = float(p['Dm_custom']) if c.dm == 'custom' and p.get('Dm_custom') is not None else None
+    if c.dm == 'custom':
+        if c.Dm_custom is None or not (DM_CUSTOM_MIN <= c.Dm_custom <= DM_CUSTOM_MAX):
+            raise ValueError(f"dmMode 'custom' needs Dm_custom between {DM_CUSTOM_MIN:g} and "
+                             f"{DM_CUSTOM_MAX:g} m2/s, got {p.get('Dm_custom')!r}.")
+        c.Dm_feed = c.Dm_custom
 
     c.dp_part = 2 * c.r_p
     c.kappa = (4 / 150) * c.eps ** 2 * c.r_p ** 2 * c.P0 / (c.mu * c.v0 * c.L * (1 - c.eps) ** 2)
@@ -1625,6 +1685,15 @@ def build_case(p):
     M_mix_feed = (c.y_Feed * c.M1 + (1 - c.y_Feed) * c.M2) * 1e-3
     c.rho_g0 = c.P0 * M_mix_feed / (R_GAS * c.T0)
     c.use_inertial = p.get('useErgunInertial', True) is not False
+
+    c.thermal = p.get('thermalMode') or THERMAL_DEFAULT
+    if c.thermal not in THERMAL_MODES:
+        raise ValueError(f"thermalMode must be one of {sorted(THERMAL_MODES)}, got '{c.thermal}'.")
+    c.thermal_mode = THERMAL_MODES[c.thermal]
+    c.inlet = p.get('inletBC') or INLET_DEFAULT
+    if c.inlet not in INLET_BCS:
+        raise ValueError(f"inletBC must be one of {sorted(INLET_BCS)}, got '{c.inlet}'.")
+    c.inlet_bc = INLET_BCS[c.inlet]
 
     c.disp_model = p.get('dispModel', DISP_DEFAULT)
     if c.disp_model not in DISP_MODELS:
@@ -1992,7 +2061,10 @@ def make_rhs(c):
         Pj = Pv * c.P0
         Pbar = np.maximum(Pj, 1.0) / 1e5
 
-        Dm_j = compute_Dm(Tj, Pj, c.M1, c.M2, c.v1, c.v2)
+        if c.dm_mode == 0:
+            Dm_j = compute_Dm(Tj, Pj, c.M1, c.M2, c.v1, c.v2)
+        else:
+            Dm_j = np.full(N, c.Dm_feed)
         Dl_j = axial_dispersion(c.disp_model, Dm_j, c.v0, 2 * c.r_p,
                                  c.eps, c.mu, c.rho_g0, c.DL_custom)
         Pea[:] = c.v0 * c.L / Dl_j
@@ -2014,8 +2086,12 @@ def make_rhs(c):
         if any_neg:
             Q01, Q02, C01, C02 = Q1a, Q2a, C1j, C2j
             Q1a, Q2a, Qm1, Qm2, C1j, C2j = reflect_negative_y1(c, y1v, neg, Pbar, Pj, Tj, Q1a, Q2a, C1j, C2j)
-        dH1 = isosteric_heat(c.comp1['model'], c.comp1['params'], Pbar, Tj, c.hCfg1, Qm1)
-        dH2 = isosteric_heat(c.comp2['model'], c.comp2['params'], Pbar, Tj, c.hCfg2, Qm2)
+        # Heat of adsorption at each component's own partial pressure: the site occupancies that weight a
+        # dual-site blend (and the Clausius-Clapeyron derivative for DSBET) belong to y_i P, not to P.
+        dH1 = isosteric_heat(c.comp1['model'], c.comp1['params'], np.maximum(Pbar * y1c, P_HEAT_MIN_BAR), Tj,
+                             c.hCfg1, Qm1)
+        dH2 = isosteric_heat(c.comp2['model'], c.comp2['params'], np.maximum(Pbar * (1 - y1c), P_HEAT_MIN_BAR), Tj,
+                             c.hCfg2, Qm2)
 
         K1a, K2a = compute_MTC(c.mtc_mode, c.res_flags, Dm_j, Tj, Pj, c.r_p, c.eps_p, c.tort,
                                 c.mu, c.eps * c.v0, Qm1, Qm2, C1j, C2j, c.rho_s, c.r_pore,
@@ -2040,13 +2116,10 @@ def make_rhs(c):
 
         # Inlet face per Haghpanah et al. (2013), Table 2: velocity fixed at the feed value, so the
         # molar inflow P_0p5*v_0p5/T_0p5 falls below the feed while the face is above T_feed.
-        v_0p5 = c.vF_s
-        P_0p5 = Pv[0] + ergun_DP(c, v_0p5, Pv[0], Tv[0]) * 0.5 * dZ
-        T_0p5 = (Tv[0] + c.TF_s * v_0p5 * 0.5 * Peh[0] * dZ) / (1 + v_0p5 * Peh[0] * 0.5 * dZ)
-        # Design alternative, not used: a mass-flow-controlled feed fixes the molar inflow instead,
-        # rho_g(0.5) v(0.5) = rho_g,F v_F. That makes v_0p5 = vF_s (PF_s/TF_s) T_0p5/P_0p5 implicit in
-        # P_0p5 and T_0p5; four fixed-point passes converge. Changing it means changing the same face
-        # in run_case's post-processing, the C core and --verify together, or the mass balance breaks.
+        # inletBC 'molar' (mass-flow-controlled feed) fixes rho_g(0.5) v(0.5) = rho_g,F v_F instead:
+        # v_0p5 = vF_s (PF_s/TF_s) T_0p5/P_0p5, implicit in P_0p5 and T_0p5; INLET_PASSES fixed-point passes,
+        # mirrored in inlet_face (post-processing) and the C core.
+        v_0p5, P_0p5, T_0p5 = inlet_vPT(c, Pv[0], Tv[0], Peh[0])
         y1_0p5 = (y1v[0] + c.y_f * v_0p5 * Pea[0] * dZ * 0.5) / (1 + v_0p5 * Pea[0] * dZ * 0.5)
 
 
@@ -2088,6 +2161,8 @@ def make_rhs(c):
         om2 = c.Cp_gas * c.P0 / (R_GAS * c.T0 * c.eps_fac * denom)
         om3 = c.Cp_ads * c.qs0 * c.rho_s / denom
         om4 = 2 * c.h_in * c.L / (c.r_in * c.v0 * (1 - c.eps) * denom)
+        if c.thermal_mode >= 2:
+            om4 = om4 * 0.0
         sig1 = -dH1 * c.qs0 * c.rho_s / (c.T0 * denom)
         sig2 = -dH2 * c.qs0 * c.rho_s / (c.T0 * denom)
 
@@ -2117,9 +2192,13 @@ def make_rhs(c):
                 - (om3[j] * Tv[j] * (dx1[j] + dx2[j])) + sig1[j] * dx1[j] + sig2[j] * dx2[j] \
                 - om4[j] * (Tv[j] - Twv[j])
 
-        rdenom = 1 + Pv * om2 / Tv
-        dP = (rP + (Pv / Tv) * rT) / rdenom
-        dT = (rT - om2 * rP) / rdenom
+        if c.thermal_mode == 3:
+            dP = rP.copy()
+            dT = np.zeros(N)
+        else:
+            rdenom = 1 + Pv * om2 / Tv
+            dP = (rP + (Pv / Tv) * rT) / rdenom
+            dT = (rT - om2 * rP) / rdenom
 
         dy1[0] = (Tv[0] / (Pea[0] * Pv[0] * dZ ** 2)) * (fP[0] * (y1v[1] - y1v[0]) / fT[0]
                   - P_0p5 * (2 * (y1v[0] - y1_0p5)) / T_0p5) \
@@ -2146,14 +2225,24 @@ def make_rhs(c):
                  - (c.psi * Tv[j] * dx1[j] / Pv[j]) - (y1v[j] * dP[j] / Pv[j]) \
                  + (y1v[j] * dT[j] / Tv[j])
 
-        dTw[0] = (c.pi1 / dZ ** 2) * (Twv[1] - Twv[0] - 2 * (Twv[0] - c.Tamb_s)) \
-                 + c.pi2 * (Tv[0] - Twv[0]) - c.pi3 * (Twv[0] - c.Tamb_s)
-        if N > 2:
-            dTw[1:-1] = (c.pi1 / dZ ** 2) * (Twv[2:] - 2 * Twv[1:-1] + Twv[:-2]) \
-                        + c.pi2 * (Tv[1:-1] - Twv[1:-1]) - c.pi3 * (Twv[1:-1] - c.Tamb_s)
-        j = N - 1
-        dTw[j] = (c.pi1 / dZ ** 2) * (2 * (Tw_Np5 - Twv[j]) - (Twv[j] - Twv[j - 1])) \
-                 + c.pi2 * (Tv[j] - Twv[j]) - c.pi3 * (Twv[j] - c.Tamb_s)
+        if c.thermal_mode >= 2:
+            dTw[:] = 0.0
+        elif c.thermal_mode == 1:
+            dTw[0] = (c.pi1 / dZ ** 2) * (Twv[1] - Twv[0]) + c.pi2 * (Tv[0] - Twv[0])
+            if N > 2:
+                dTw[1:-1] = (c.pi1 / dZ ** 2) * (Twv[2:] - 2 * Twv[1:-1] + Twv[:-2]) \
+                            + c.pi2 * (Tv[1:-1] - Twv[1:-1])
+            j = N - 1
+            dTw[j] = (c.pi1 / dZ ** 2) * (-(Twv[j] - Twv[j - 1])) + c.pi2 * (Tv[j] - Twv[j])
+        else:
+            dTw[0] = (c.pi1 / dZ ** 2) * (Twv[1] - Twv[0] - 2 * (Twv[0] - c.Tamb_s)) \
+                     + c.pi2 * (Tv[0] - Twv[0]) - c.pi3 * (Twv[0] - c.Tamb_s)
+            if N > 2:
+                dTw[1:-1] = (c.pi1 / dZ ** 2) * (Twv[2:] - 2 * Twv[1:-1] + Twv[:-2]) \
+                            + c.pi2 * (Tv[1:-1] - Twv[1:-1]) - c.pi3 * (Twv[1:-1] - c.Tamb_s)
+            j = N - 1
+            dTw[j] = (c.pi1 / dZ ** 2) * (2 * (Tw_Np5 - Twv[j]) - (Twv[j] - Twv[j - 1])) \
+                     + c.pi2 * (Tv[j] - Twv[j]) - c.pi3 * (Twv[j] - c.Tamb_s)
 
         dydt[0 * N:1 * N] = dy1
         dydt[1 * N:2 * N] = dx1
@@ -2271,7 +2360,8 @@ def result_to_json(r, input_params=None):
         'y_Feed': c.y_Feed, 'y_Feed_input': c.y_Feed_input, 'y2_feed': c.y2_feed,
         'trace2': c.trace2, 'Y2_TRACE': Y2_TRACE, 'tProbePct': c.tProbePct,
         'Dm_feed': c.Dm_feed, 'Dl_feed': c.Dl_feed, 'Pe_feed': c.Pe_feed,
-        'dispModel': c.disp_model, 'DL_custom': c.DL_custom,
+        'dispModel': c.disp_model, 'DL_custom': c.DL_custom, 'thermalMode': c.thermal, 'inletBC': c.inlet,
+        'dmMode': c.dm, 'Dm_custom': c.Dm_custom,
         'kappa': c.kappa, 'u_mf': c.u_mf, 'u_super': c.u_super,
         'fluidRatio': c.fluid_ratio, 'Ar_num': c.Ar_num, 'Re_mf': c.Re_mf,
         'pi1': c.pi1, 'pi2': c.pi2, 'pi3': c.pi3,
@@ -2307,31 +2397,169 @@ def result_to_json(r, input_params=None):
     return {'out': _clean(out), 'meta': _clean(meta)}
 
 
-def mole_accumulation_for(y_i_arr, y_f_arr, x_i_arr, x_f_arr, P_i, P_f, T_i, T_f, qsat, c):
-    """Moles of one component accumulated in the bed (gas + solid) between the
-    initial and final profiles, integrated over z by Simpson's rule; also per kg adsorbent.
+def inlet_face(c, y1_0, P_0, T_0, with_v=False):
+    """Inlet-face y1, P and T exactly as the rhs sets them: half-cell Ergun step for P, Danckwerts for
+    y1 and T, face velocity from inlet_vPT (feed value, or molar inflow fixed). Works on scalars or arrays of first-cell values.
 
     Inputs:
-        y_i_arr : ndarray [N] - initial gas mole fraction
-        y_f_arr : ndarray [N] - final gas mole fraction
-        x_i_arr : ndarray [N] - initial dimensionless loading q/qsat
-        x_f_arr : ndarray [N] - final dimensionless loading q/qsat
-        P_i     : ndarray [N] - initial pressure P/P0
-        P_f     : ndarray [N] - final pressure P/P0
-        T_i     : ndarray [N] - initial temperature T/T0
-        T_f     : ndarray [N] - final temperature T/T0
-        qsat    : float - saturation loading scale [mol/kg]
-        c       : Case - case with P0, T0, eps, bed_csa, rho_s, L, N, mass_ads
+        c    : Case - built case
+        y1_0 : float|ndarray - first-cell y1
+        P_0  : float|ndarray - first-cell P/P0
+        T_0  : float|ndarray - first-cell T/T0
+        with_v : bool - also return the face velocity
     Outputs:
-        mb : dict - {'mole_accum': mol, 'q_bt': mol/kg of adsorbent}
+        y1_0p5, P_0p5, T_0p5[, v] : float|ndarray - inlet-face values (P, T, v dimensionless)
+    """
+    T_safe = np.maximum(T_0, 50.0 / c.T0)
+    if c.dm_mode == 0:
+        Dm = compute_Dm(T_safe * c.T0, P_0 * c.P0, c.M1, c.M2, c.v1, c.v2)
+    else:
+        Dm = c.Dm_feed
+    Dl = axial_dispersion(c.disp_model, Dm, c.v0, 2 * c.r_p, c.eps, c.mu, c.rho_g0, c.DL_custom)
+    Pea = c.v0 * c.L / Dl
+    Peh = thermal_peclet(c, P_0, T_safe)
+    v, P_0p5, T_0p5 = inlet_vPT(c, P_0, T_0, Peh)
+    y1_0p5 = (y1_0 + c.y_f * v * Pea * c.dZ * 0.5) / (1 + v * Pea * c.dZ * 0.5)
+    if with_v:
+        return y1_0p5, P_0p5, T_0p5, v
+    return y1_0p5, P_0p5, T_0p5
+
+
+INLET_BCS = {'velocity': 0, 'molar': 1}
+INLET_DEFAULT = 'velocity'
+INLET_PASSES = 4
+# Python CVODE stall rescue (the C engine has CVODE's stability-limit detection, which sksundae does not
+# expose). A run whose rhs calls advance tau by less than STALL_FRAC of tau_run over STALL_CALLS calls is
+# stopped and re-run from t = 0 with the BDF order capped at the next value of STALL_ORDERS. Seen on beds
+# with a very small pressure drop per cell: one CALF-20 case crawled > 20 min at order 5 and 4 and took 2.2 s
+# at order 3; a carbon case took 4 s at order 5 and stalled at order 3, so no single cap serves both.
+STALL_CALLS = 20000
+STALL_FRAC = 1e-3
+STALL_ORDERS = (5, 3, 2)
+
+
+class _CvodeStall(Exception):
+    """Raised from the rhs when CVODE stops making progress (see STALL_CALLS)."""
+
+
+def _stall_watch(rhs, tau_run):
+    """Wrap an RHS so it raises _CvodeStall when STALL_CALLS consecutive calls advance the largest time
+    seen by less than STALL_FRAC * tau_run.
+
+    Inputs:
+        rhs     : callable - rhs(t, y) -> dydt
+        tau_run : float - dimensionless run length
+    Outputs:
+        wrapped : callable - rhs(t, y) with the stall check; wrapped.t_max holds the furthest time reached
+    """
+    st = {'n': 0, 't_mark': 0.0}
+    def wrapped(t, y):
+        """Call rhs(t, y), raising _CvodeStall when progress stops.
+
+        Inputs:
+            t : float - dimensionless time
+            y : ndarray [6N] - state vector
+        Outputs:
+            dydt : ndarray [6N] - time derivatives
+        """
+        if t > wrapped.t_max:
+            wrapped.t_max = t
+        st['n'] += 1
+        if st['n'] >= STALL_CALLS:
+            if wrapped.t_max - st['t_mark'] < STALL_FRAC * tau_run:
+                raise _CvodeStall(wrapped.t_max)
+            st['n'], st['t_mark'] = 0, wrapped.t_max
+        return rhs(t, y)
+    wrapped.t_max = 0.0
+    return wrapped
+
+
+def inlet_vPT(c, P_0, T_0, Peh):
+    """Inlet-face velocity, pressure and temperature. 'velocity' (Haghpanah et al. 2013, Table 2) fixes
+    v = v_F; 'molar' (mass-flow-controlled feed) fixes the molar inflow, v = v_F (P_F/T_F) T/P at the face,
+    by INLET_PASSES fixed-point passes (the C core does the same passes).
+
+    Inputs:
+        c   : Case - built case (vF_s, PF_s, TF_s, dZ, inlet_bc)
+        P_0 : float|ndarray - first-cell P/P0
+        T_0 : float|ndarray - first-cell T/T0
+        Peh : float|ndarray - thermal Peclet number at the first cell
+    Outputs:
+        v, P_0p5, T_0p5 : float|ndarray - face velocity (dimensionless), P/P0, T/T0
+    """
+    v = c.vF_s
+    it = 0
+    while True:
+        P_0p5 = P_0 + ergun_DP(c, v, P_0, T_0) * 0.5 * c.dZ
+        T_0p5 = (T_0 + c.TF_s * v * 0.5 * Peh * c.dZ) / (1 + v * Peh * 0.5 * c.dZ)
+        if getattr(c, 'inlet_bc', 0) != 1 or it == INLET_PASSES:
+            return v, P_0p5, T_0p5
+        v = c.vF_s * (c.PF_s / c.TF_s) * T_0p5 / P_0p5
+        it += 1
+
+
+def bed_nodes(c, s):
+    """Bed profiles on the nodes of the Eq. 46 integrals: the inlet face (Z=0), the N cell centres and the
+    outlet face (Z=L). Faces carry their true values: inlet from inlet_face, outlet at P = P_out with y1 and T
+    zero-gradient. The loadings have no face value and take the neighbouring cell's.
+
+    Inputs:
+        c : Case - built case
+        s : ndarray [6N] - dimensionless state vector
+    Outputs:
+        nodes : dict - 'Z' [m] and 'y1','y2','x1','x2','P','T' (P, T dimensionless), each [N+2]
+    """
+    N = c.N
+    y1, x1, P, T, x2 = s[0:N], s[N:2 * N], s[2 * N:3 * N], s[3 * N:4 * N], s[5 * N:6 * N]
+    y5, P5, T5 = inlet_face(c, y1[0], P[0], T[0])
+
+    def node(a, a0, aL):
+        """Prepend the inlet-face value and append the outlet-face value to a cell profile.
+
+        Inputs:
+            a  : ndarray [N] - cell-centre values
+            a0 : float - value at Z = 0
+            aL : float - value at Z = L
+        Outputs:
+            a_nodes : ndarray [N+2]
+        """
+        return np.concatenate(([a0], a, [aL]))
+    Z = np.concatenate(([0.0], (np.arange(N) + 0.5) * (c.L / N), [c.L]))
+    y1n = node(y1, y5, y1[-1])
+    return {'Z': Z, 'y1': y1n, 'y2': 1.0 - y1n, 'P': node(P, P5, c.PF_s), 'T': node(T, T5, T[-1]),
+            'x1': node(x1, x1[0], x1[-1]), 'x2': node(x2, x2[0], x2[-1])}
+
+
+def mole_accumulation_for(n_i, n_f, comp, qsat, c):
+    """Moles of one component accumulated in the bed (gas + solid) between the initial and final profiles,
+    Haghpanah et al. (2013) Eq. 46 made dimensional (x L on dZ, rho_s on the solid term), integrated by the
+    trapezoid rule over the bed_nodes (true face values at both ends); also per kg adsorbent.
+
+    Inputs:
+        n_i  : dict - bed_nodes of the initial state
+        n_f  : dict - bed_nodes of the final state
+        comp : int - 1 or 2
+        qsat : float - saturation loading scale [mol/kg]
+        c    : Case - case with P0, T0, eps, bed_csa, rho_s, mass_ads
+    Outputs:
+        mb : dict - {'mole_accum': mol, 'q_bt': mol/kg of adsorbent, 'q_solid': adsorbed-phase part of q_bt}
     """
     common_integrand_term = c.P0 * c.eps * c.bed_csa / (R_GAS * c.T0)
     solid_const = qsat * c.rho_s * (1 - c.eps) * c.bed_csa
-    Z = np.linspace(0, c.L, c.N)
-    final_integrand = common_integrand_term * (P_f * y_f_arr / T_f) + solid_const * x_f_arr
-    initial_integrand = common_integrand_term * (P_i * y_i_arr / T_i) + solid_const * x_i_arr
-    mole_accum = simpson(final_integrand, x=Z) - simpson(initial_integrand, x=Z)
-    return {'mole_accum': mole_accum, 'q_bt': mole_accum / c.mass_ads}
+    y, x = f'y{comp}', f'x{comp}'
+
+    def inventory(n):
+        """Moles of the component in the bed for one set of node profiles.
+
+        Inputs:
+            n : dict - bed_nodes
+        Outputs:
+            moles : float
+        """
+        return trapezoid(common_integrand_term * n['P'] * n[y] / n['T'] + solid_const * n[x], x=n['Z'])
+    mole_accum = inventory(n_f) - inventory(n_i)
+    q_solid = (trapezoid(solid_const * n_f[x], x=n_f['Z']) - trapezoid(solid_const * n_i[x], x=n_i['Z'])) / c.mass_ads
+    return {'mole_accum': mole_accum, 'q_bt': mole_accum / c.mass_ads, 'q_solid': q_solid}
 
 
 def flux_balance(mb, y_out_arr, y_in, P_0p5_t, T_0p5_t, v_out, P_out_dimless, T_out_dimless, t, c,
@@ -2346,7 +2574,7 @@ def flux_balance(mb, y_out_arr, y_in, P_0p5_t, T_0p5_t, v_out, P_out_dimless, T_
         P_0p5_t       : ndarray [n_t] - inlet-face pressure P/P0
         T_0p5_t       : ndarray [n_t] - inlet-face temperature T/T0
         v_out         : ndarray [n_t] - outlet velocity (dimensionless)
-        P_out_dimless : ndarray [n_t] - outlet-cell P/P0
+        P_out_dimless : ndarray [n_t] - outlet-face P/P0 (P_out, Eq. 45)
         T_out_dimless : ndarray [n_t] - outlet-cell T/T0
         t             : ndarray [n_t] - time [s]
         c             : Case - case (P0, T0, eps, bed_csa, v0, vF_s)
@@ -2355,7 +2583,7 @@ def flux_balance(mb, y_out_arr, y_in, P_0p5_t, T_0p5_t, v_out, P_out_dimless, T_
         mb_out : dict - mb plus n_in, n_out, err_pct, closure_pct, closure_ref
     """
     common_integrand_term = c.P0 * c.eps * c.bed_csa / (R_GAS * c.T0)
-    vin = getattr(c, 'v_in_t', c.vF_s)  # v_in_t is set only by the constant-molar-inflow alternative
+    vin = getattr(c, 'v_in_t', c.vF_s)  # inlet-face velocity over time (inlet_face with_v), else the feed value
     mole_in_integrand = vin * y_in * P_0p5_t / T_0p5_t
     n_in = common_integrand_term * c.v0 * trapezoid(mole_in_integrand, x=t)
 
@@ -2379,20 +2607,20 @@ def flux_balance(mb, y_out_arr, y_in, P_0p5_t, T_0p5_t, v_out, P_out_dimless, T_
     return out_dict
 
 
-def breakthrough_loading_check(x_f_arr, qsat, q_eq_target, c):
+def breakthrough_loading_check(x_nodes, Z, qsat, q_eq_target, c):
     """Bed-average final loading from the solid profile vs an equilibrium target loading.
 
     Inputs:
-        x_f_arr     : ndarray [N] - final dimensionless loading q/qsat
+        x_nodes     : ndarray [N+2] - final dimensionless loading q/qsat on the bed_nodes
+        Z           : ndarray [N+2] - bed_nodes positions [m]
         qsat        : float - saturation loading scale [mol/kg]
         q_eq_target : float - expected equilibrium loading [mol/kg]
-        c           : Case - case (L, N, rho_s, eps, bed_csa, mass_ads)
+        c           : Case - case (rho_s, eps, bed_csa, mass_ads)
     Outputs:
         check : dict - {'q_breakthrough', 'q_eq_target', 'err_pct'}
     """
-    Z = np.linspace(0, c.L, c.N)
     solid_const = qsat * c.rho_s * (1 - c.eps) * c.bed_csa
-    mole_final = simpson(solid_const * x_f_arr, x=Z)
+    mole_final = trapezoid(solid_const * x_nodes, x=Z)
     q_breakthrough = mole_final / c.mass_ads
     scale = max(abs(q_eq_target), abs(q_breakthrough), 1e-12)
     err_pct = abs(q_eq_target - q_breakthrough) * 100 / scale
@@ -2667,9 +2895,22 @@ def _solve_states(c, rhs, y0, rtol, atol, J_pattern, solver_options):
                     Outputs:
                         None - fills ydot
                     """
-                    ydot[:] = rhs(t, y)
-                solver = CVODE(rhsfn=rhsfn, **solver_options)
-                solution = solver.solve(np.array([0.0, c.tau_run]), y0)
+                    ydot[:] = watched(t, y)
+                cap_at = None
+                for k, mo in enumerate(STALL_ORDERS):
+                    watched = _stall_watch(rhs, c.tau_run)
+                    opts = dict(solver_options, max_order=mo) if mo != 5 else solver_options
+                    try:
+                        solver = CVODE(rhsfn=rhsfn, **opts)
+                        solution = solver.solve(np.array([0.0, c.tau_run]), y0)
+                        break
+                    except _CvodeStall as e:
+                        cap_at = float(e.args[0]) * c.Lv0
+                        if k == len(STALL_ORDERS) - 1:
+                            raise RuntimeError(f"CVODE stalled at t={cap_at:.4g}s at every BDF order cap "
+                                               f"({', '.join(map(str, STALL_ORDERS))})")
+                        print(f"[run_case] solver -- CVODE stalled at t={cap_at:.4g}s (order {mo}); re-running "
+                              f"from t=0 with the BDF order capped at {STALL_ORDERS[k + 1]}", flush=True)
                 if not getattr(solution, 'success', True):
                     raise RuntimeError(getattr(solution, 'message', None)
                                        or 'CVODE reported failure')
@@ -2714,6 +2955,8 @@ def _solve_states(c, rhs, y0, rtol, atol, J_pattern, solver_options):
                 'constrained': name == 'cvode' and bool(c.use_inertial),
                 'attempts': attempts,
             }
+            if name == 'cvode' and cap_at is not None:
+                info['order_capped_at_s'] = cap_at
             if len(attempts) > 1:
                 _lost = ", ".join(SOLVER_LABELS[a['solver']] for a in attempts if not a['ok'])
                 print(f"[run_case] RECOVERED: {_tier(name)} finished the run "
@@ -2746,8 +2989,8 @@ def _solve_states(c, rhs, y0, rtol, atol, J_pattern, solver_options):
                      for a in attempts)
         + ". What to try, in order: a shorter t_run, and a check that the isotherm "
           "parameters suit the temperature and pressure of this run. "
-          f"(Diagnostic: peak |velocity| reached {rhs.peak_v_abs[0]:.4g} m/s against "
-          f"VMAX={c.VMAX:g} m/s.)" + _budget_note
+          f"(Diagnostic: peak |velocity| reached {rhs.peak_v_abs[0]:.4g} x v0 against "
+          f"VMAX={c.VMAX:g} x v0.)" + _budget_note
         + (f" {_dp_warn}" if _dp_warn else ""))
 
 
@@ -2845,7 +3088,7 @@ def run_case_py(mode, preset, N_grid=30, t_run=12000.0, rtol=1e-6, atol=1e-9,
     print(f"[run_case] sim ended -- {solver_info['tier']} solve took {_solve_dt:.2f}s | "
           f"nfev={_nfev} njev={_njev}"
           + (f" | avg {_per_call_us:.1f} us/rhsfn-call" if _per_call_us else "")
-          + f" | peak |velocity| seen: {_peak_v:.4g} m/s (VMAX={c.VMAX:g})",
+          + f" | peak |velocity| seen: {_peak_v:.4g} x v0 (VMAX={c.VMAX:g} x v0)",
           flush=True)
     print(f"[run_case] solver -- used={solver_info['used']} fallback={solver_info['fallback']} "
           f"constraints={'on' if solver_info['constrained'] else 'off'} "
@@ -2902,29 +3145,19 @@ def run_case_py(mode, preset, N_grid=30, t_run=12000.0, rtol=1e-6, atol=1e-9,
 
     r.full_state = sol_y
 
-    y1_i, x1_i, P_i, T_i, x2_i = (y0_initial[0:N], y0_initial[N:2*N], y0_initial[2*N:3*N],
-                                   y0_initial[3*N:4*N], y0_initial[5*N:6*N])
-    y1_f, x1_f, P_f, T_f, x2_f = (sol_y[-1, 0:N], sol_y[-1, N:2*N], sol_y[-1, 2*N:3*N],
-                                   sol_y[-1, 3*N:4*N], sol_y[-1, 5*N:6*N])
-    y2_i, y2_f = 1 - y1_i, 1 - y1_f
-
-    P0_cell_t = sol_y[:, 2 * N]
-    T0_cell_t = sol_y[:, 3 * N]
-    Peh0_t = thermal_peclet(c, P0_cell_t, T0_cell_t)
-    P_0p5_t = P0_cell_t + ergun_DP(c, c.vF_s, P0_cell_t, T0_cell_t) * 0.5 * c.dZ
-    T_0p5_t = (T0_cell_t + c.TF_s * c.vF_s * 0.5 * Peh0_t * c.dZ) / (1 + c.vF_s * Peh0_t * 0.5 * c.dZ)
+    _, P_0p5_t, T_0p5_t, c.v_in_t = inlet_face(c, sol_y[:, 0], sol_y[:, 2 * N], sol_y[:, 3 * N], with_v=True)
     # Must reproduce the rhs inlet face exactly (fixed velocity); see the design note there.
-
-    P_out_dimless = sol_y[:, 3 * N - 1]
+    P_out_dimless = np.full(sol_y.shape[0], c.PF_s)
     T_out_dimless = sol_y[:, 4 * N - 1]
 
-    mb1_acc = mole_accumulation_for(y1_i, y1_f, x1_i, x1_f, P_i, P_f, T_i, T_f, c.qsat1, c)
-    mb2_acc = mole_accumulation_for(y2_i, y2_f, x2_i, x2_f, P_i, P_f, T_i, T_f, c.qsat2, c)
+    n_i, n_f = bed_nodes(c, y0_initial), bed_nodes(c, sol_y[-1])
+    mb1_acc = mole_accumulation_for(n_i, n_f, 1, c.qsat1, c)
+    mb2_acc = mole_accumulation_for(n_i, n_f, 2, c.qsat2, c)
 
     r.mb1 = flux_balance(mb1_acc, r.y1_out, c.y_f, P_0p5_t, T_0p5_t, r.v_out,
                           P_out_dimless, T_out_dimless, r.t, c)
 
-    mb2_check = breakthrough_loading_check(x2_f, c.qsat2, c.q2_eq_end, c)
+    mb2_check = breakthrough_loading_check(n_f['x2'], n_f['Z'], c.qsat2, c.q2_eq_end, c)
     flux2 = flux_balance(mb2_acc, 1.0 - r.y1_out, 1.0 - c.y_f, P_0p5_t, T_0p5_t, r.v_out,
                          P_out_dimless, T_out_dimless, r.t, c,
                          ref='throughput' if c.trace2 else 'n_in')
@@ -2937,8 +3170,7 @@ def run_case_py(mode, preset, N_grid=30, t_run=12000.0, rtol=1e-6, atol=1e-9,
     r.mole_accum_1, r.q1_bt = r.mb1['mole_accum'], r.mb1['q_bt']
     r.mole_accum_2, r.q2_bt = r.mb2['mole_accum'], r.mb2['q_bt']
 
-    Z_full = np.linspace(0, c.L, N)
-    T_bed_avg_final_K = simpson(T_f, x=Z_full) / c.L * c.T0
+    T_bed_avg_final_K = trapezoid(n_f['T'], x=n_f['Z']) / c.L * c.T0
     q1_eq_end_actualT, q2_eq_end_actualT = eq_loading(c, c.y_f, T_K=T_bed_avg_final_K)
     r.T_bed_final_C = T_bed_avg_final_K - T_STD
 
@@ -3025,6 +3257,30 @@ CALF20_PRESET = {
     'heatCfg2': {'mode': 'auto'},
 }
 
+# Haghpanah, Majumder, Nilam, Rajendran, Farooq, Karimi, Amanullah, Ind. Eng. Chem. Res. 52 (2013) 4249,
+# section 5 (adiabatic DCB, Fig. 4): Table 2 Zeochem 13X isotherm (concentration basis), Table 3 column. The
+# paper's model: Darcy flow, macropore LDF with constant D_m = 1.6e-5 m2/s, D_L = 0.7 D_m + 0.5 v0 dp,
+# h_in = h_out = 0. See validation/data/haghpanah2013/.
+HAGHPANAH2013_PRESET = {
+    'y_Feed': 0.15, 'T_Feed_C': 25.0, 'P_Feed_bar': 1.0, 'T_amb': 298.15,
+    'flowMode': 'v0', 'v0_input': 1.0, 'Q_Feed': 0.0,
+    'L_column': 1.0, 'r_in': 0.1445, 'r_out': 0.1620,
+    'epsilon': 0.37, 'epsilon_p': 0.35, 'r_p': 1.0e-3, 'tort': 3.0, 'mu': 1.72e-5,
+    'rho_s': 1130.0, 'Cp_s': 1070.0, 'Cp_gas': 30.7,
+    'k_z': 0.09, 'h_in': 8.6, 'h_out': 2.5, 'rho_w': 7800.0, 'Cp_w': 502.0, 'k_w': 16.0,
+    'gas1': 'CO2', 'gas2': 'N2',
+    'isothermMode': 'competitive',
+    'comp1': {'model': 'DSL', 'params': {'qsb': 3.09, 'b0': 8.65e-7, 'dHb': -36641.21,
+                                          'qsd': 2.54, 'd0': 2.63e-8, 'dHd': -35690.66, '_basis': 'concM3'}},
+    'comp2': {'model': 'SSL', 'params': {'qs': 5.84, 'b0': 2.50e-6, 'dH': -15800.0, '_basis': 'concM3'}},
+    'heatCfg1': {'mode': 'auto'}, 'heatCfg2': {'mode': 'auto'},
+    'dispModel': 'r76', 'useErgunInertial': False,
+    'mtcMode': 'macropore', 'resFlags': {'film': False, 'macro': True, 'knudsen': False, 'micro': False},
+    'useKnudsenSolo': False, 'r_pore': 1e-7, 'Dc1': 1e-11, 'Rc1': 1e-6, 'Dc2': 1e-11, 'Rc2': 1e-6,
+    'kLDF1': 0.1, 'kLDF2': 0.1,
+    'thermalMode': 'adiabatic', 'dmMode': 'custom', 'Dm_custom': 1.6e-5,
+}
+
 
 _CHECK_RESULTS = []
 
@@ -3080,6 +3336,11 @@ def verify_inputs():
     c4 = build_case(p4)
     ok &= _check("custom D_L used verbatim", c4.Dl_feed == 3.2e-4 and abs(c4.Pe_feed - c4.v0 * c4.L / 3.2e-4) < 1e-12,
                  f"got {c4.Dl_feed}")
+    _k1, _k2 = compute_MTC('constant', {}, np.full(3, 1e-5), np.full(3, 300.0), np.full(3, 1e5), 1e-3, 0.35, 3.0,
+                           1.8e-5, 0.1, np.ones(3), np.ones(3), np.ones(3), np.ones(3), 1000.0, 1e-7,
+                           1e-11, 1e-6, 1e-11, 1e-6, False, 44.0, 28.0, 0.05, 0.5)
+    ok &= _check("constant k: each component keeps its own k", np.all(_k1 == 0.05) and np.all(_k2 == 0.5),
+                 f"got {_k1}, {_k2}")
     ok &= _check("custom D_L array broadcast",
                  np.all(axial_dispersion('custom', np.ones(4), 0.1, 1e-3, 0.4, 1e-5, 1.0, 2e-4) == 2e-4))
     try:
@@ -3180,6 +3441,19 @@ def verify_heat_of_adsorption():
     lo, hi = min(p_dsl['dHb'], p_dsl['dHd']), max(p_dsl['dHb'], p_dsl['dHd'])
     ok &= _check("auto mode is finite and bounded within [dHb, dHd]",
                  bool(np.isfinite(v) and lo <= v <= hi), f"{v}")
+
+    worst_iso = 0.0
+    p_dslf = dict(p_dsl, nb=0.8, nd=1.2)
+    for model, pp in (('DSL', p_dsl), ('DSLF', p_dslf)):
+        for bs in ('bar', 'kPa', 'concM3', 'concL'):
+            pb = dict(pp, _basis=bs)
+            for P_ in (1e-4, 0.15, 0.97, 8.0):
+                for T_ in (260.0, 296.25, 380.0):
+                    ex = float(isosteric_heat(model, pb, P_, T_, {'mode': 'isosteric'}, None))
+                    nu = float(_isosteric_numeric(model, pb, P_, T_))
+                    worst_iso = max(worst_iso, abs(ex - nu) / abs(nu))
+    ok &= _check("isosteric mode = Clausius-Clapeyron of the DSL/DSLF (4 bases, rel < 1e-6)", worst_iso < 1e-6,
+                 f"worst rel {worst_iso:.2e}")
 
     T0 = 298.15
     worst = 0.0
@@ -3350,7 +3624,7 @@ def verify_enumerations():
         if 'FIELD_RULES = {' in _txt:
             _block = _txt.split('FIELD_RULES = {')[1].split('\n}')[0]
             _keys = _re.findall(r"^    '([A-Za-z0-9_]+)':", _block, _re.M)
-            _extra = {'N_grid', 't_run', 'tProbePct', 'mode', 'model', 'DL_custom'}
+            _extra = {'N_grid', 't_run', 'tProbePct', 'mode', 'model', 'DL_custom', 'Dm_custom'}
             _dead = [k for k in _keys if k not in ZEOLITE13X_PRESET and k not in _extra]
             ok &= _check("every bt_server FIELD_RULES key names a real payload field",
                          not _dead, f"dead rules (can never fire): {_dead}")
@@ -3418,6 +3692,15 @@ def verify_transport():
     rel_err = abs(D - target) / target
     ok &= _check("compute_Dm(CO2/N2, 298.15K, 1bar) matches literature target within 5%",
                  rel_err < 0.05, f"got {D:.4e} m2/s, target {target:.4e} m2/s, rel_err={rel_err:.1%}")
+    Dm, dp = 1.6e-5, 2e-3
+    lo = axial_dispersion('edwards79', Dm, 1e-6, dp, 0.37, 1.8e-5, 1.2)
+    hi = axial_dispersion('edwards79', Dm, 100.0, dp, 0.37, 1.8e-5, 1.2)
+    v = 0.05; r = Dm / (v * dp)
+    mid = axial_dispersion('edwards79', Dm, v, dp, 0.37, 1.8e-5, 1.2)
+    ok &= _check("Edwards-Richardson D_L (Ruthven Eq. 7.9): 0.73 Dm at low v, 0.5 v dp at high v, Eq. 7.9 between",
+                 abs(lo / (0.73 * Dm) - 1) < 1e-3 and abs(hi / (0.5 * 100.0 * dp) - 1) < 1e-3
+                 and abs(mid / (v * dp) - (0.73 * r + 1 / (2 * (1 + 13 * 0.73 * r)))) < 1e-12,
+                 f"low {lo:.4e}, high {hi:.4e}, mid {mid:.4e}")
     return ok
 
 
@@ -3458,12 +3741,12 @@ def verify_mass_balance():
     p = dict(ZEOLITE13X_PRESET); p['mode'] = 'ads'; p['N_grid'] = 5; p['t_run'] = 100
     c = build_case(p)
     N = c.N
-    y_i = np.full(N, 0.1); y_f = np.full(N, 0.1)
-    P_i = np.full(N, 1.0); P_f = np.full(N, 1.0)
-    T_i = np.full(N, 1.0); T_f = np.full(N, 1.0)
-    x_i = np.full(N, 0.0); x_f = np.full(N, 0.5)
+    Zn = np.concatenate(([0.0], (np.arange(N) + 0.5) * (c.L / N), [c.L]))
+    uni = lambda v: np.full(N + 2, v)
+    n_i = {'Z': Zn, 'y1': uni(0.1), 'P': uni(1.0), 'T': uni(1.0), 'x1': uni(0.0)}
+    n_f = {'Z': Zn, 'y1': uni(0.1), 'P': uni(1.0), 'T': uni(1.0), 'x1': uni(0.5)}
     qsat = 6.5
-    mb = mole_accumulation_for(y_i, y_f, x_i, x_f, P_i, P_f, T_i, T_f, qsat, c)
+    mb = mole_accumulation_for(n_i, n_f, 1, qsat, c)
     expected = (0.5 - 0.0) * qsat * c.rho_s * (1 - c.eps) * c.bed_csa * c.L
     for _nm, _P in [('ZEOLITE13X', ZEOLITE13X_PRESET), ('ACTIVATED_CARBON', ACTIVATED_CARBON_PRESET),
                     ('CALF20', CALF20_PRESET)]:
@@ -3509,29 +3792,17 @@ def verify_mass_balance():
                 clip_ergun_v(c, ergun_V(c, 2 * (Pd - flux_P_exit) / c.dZ, Pd, Td))
                 for Pd, Td in zip(sol_y[:, 3 * N - 1], sol_y[:, 4 * N - 1])
             ])
-            P_out_dimless = sol_y[:, 3 * N - 1]
+            P_out_dimless = np.full(sol_y.shape[0], c.PF_s)
             T_out_dimless = sol_y[:, 4 * N - 1]
+            _, P_0p5_t, T_0p5_t, c.v_in_t = inlet_face(c, sol_y[:, 0], sol_y[:, 2 * N], sol_y[:, 3 * N], with_v=True)
 
-            P0_cell_t = sol_y[:, 2 * N]
-            T0_cell_t = sol_y[:, 3 * N]
-            Peh0_t = thermal_peclet(c, P0_cell_t, T0_cell_t)
-            P_0p5_t = P0_cell_t + ergun_DP(c, c.vF_s, P0_cell_t, T0_cell_t) * 0.5 * c.dZ
-            T_0p5_t = (T0_cell_t + c.TF_s * c.vF_s * 0.5 * Peh0_t * c.dZ) \
-                / (1 + c.vF_s * Peh0_t * 0.5 * c.dZ)
-            # ALTERNATIVE, constant molar inflow: apply the run_case replacement here as well.
-
-            y1_i, x1_i, P_i, T_i, x2_i = (y0_initial[0:N], y0_initial[N:2*N], y0_initial[2*N:3*N],
-                                           y0_initial[3*N:4*N], y0_initial[5*N:6*N])
-            y1_f, x1_f, P_f, T_f, x2_f = (sol_y[-1, 0:N], sol_y[-1, N:2*N], sol_y[-1, 2*N:3*N],
-                                           sol_y[-1, 3*N:4*N], sol_y[-1, 5*N:6*N])
-            y2_i, y2_f = 1 - y1_i, 1 - y1_f
-
-            mb1 = mole_accumulation_for(y1_i, y1_f, x1_i, x1_f, P_i, P_f, T_i, T_f, c.qsat1, c)
+            n_i, n_f = bed_nodes(c, y0_initial), bed_nodes(c, sol_y[-1])
+            mb1 = mole_accumulation_for(n_i, n_f, 1, c.qsat1, c)
             MB1 = flux_balance(mb1, y1_out, c.y_f, P_0p5_t, T_0p5_t, v_out,
                                 P_out_dimless, T_out_dimless, t, c)
-            T_bed_avg_final_K = simpson(T_f, x=np.linspace(0, c.L, N)) / c.L * c.T0
+            T_bed_avg_final_K = trapezoid(n_f['T'], x=n_f['Z']) / c.L * c.T0
             _, q2_target_actualT = eq_loading(c, c.y_f, T_K=T_bed_avg_final_K)
-            MB2 = breakthrough_loading_check(x2_f, c.qsat2, q2_target_actualT, c)
+            MB2 = breakthrough_loading_check(n_f['x2'], n_f['Z'], c.qsat2, q2_target_actualT, c)
             print(f"    {mode:4s} N={N_grid:3d}: bed T_final = {T_bed_avg_final_K - T_STD:.2f} C "
                   f"(feed {c.TF_s * c.T0 - T_STD:.2f} C)")
 
@@ -3542,6 +3813,13 @@ def verify_mass_balance():
                          f"{MB1['err_pct']:.2f}%")
             ok &= _check(f"{mode} N={N_grid}: C2 breakthrough loading matches equilibrium target < 10%",
                          MB2['err_pct'] < 10.0, f"{MB2['err_pct']:.2f}%")
+
+    # Eq. 43-46 on the face nodes close to the output-time quadrature (~1e-3 %), independent of N; the old
+    # Simpson over linspace(0, L, N) of cell centres gave 1.2 % (N=30) from misplaced nodes alone.
+    for t_end in (400.0, 3000.0):
+        r = run_case('ads', HAGHPANAH2013_PRESET, N_grid=30, t_run=t_end)
+        ok &= _check(f"Haghpanah 2013 N=30 t={t_end:.0f} s: C1 balance (Eq. 43) closes < 0.05%",
+                     r.mb1['err_pct'] < 0.05, f"{r.mb1['err_pct']:.4f}%")
     return ok
 
 
@@ -3595,6 +3873,138 @@ def verify_pure_feed():
     return ok
 
 
+def verify_thermal():
+    """Heat-transfer modes (THERMAL_MODES): validation, the default, the terms each mode holds or drops,
+    rhs independence from the inputs a mode removes, C = Python per mode, and a short isothermal run.
+
+    Outputs:
+        None - results recorded through _check
+    """
+    print("\n--- Heat-transfer modes ---")
+    base = dict(ZEOLITE13X_PRESET, N_grid=8, mode='ads', t_run=600.0)
+    N = 8
+
+    y_ref = build_initial_condition(build_case(base))
+    y_ref = y_ref * (1 + 0.03 * np.sin(np.arange(y_ref.size)))
+
+    def rhs_at(over):
+        """rhs of the case with `over` applied, on one fixed state (the initial wall temperature follows
+        T_amb, so the state must not be rebuilt per case)."""
+        c = build_case(dict(base, **over))
+        return c, y_ref, make_rhs(c)(0.0, y_ref.copy())
+
+    try:
+        build_case(dict(base, thermalMode='cooled'))
+        _check("unknown thermalMode rejected", False, "no error raised")
+    except ValueError:
+        _check("unknown thermalMode rejected", True)
+    try:
+        build_case(dict(base, inletBC='pressure'))
+        _check("unknown inletBC rejected", False, "no error raised")
+    except ValueError:
+        _check("unknown inletBC rejected", True)
+    # Molar inlet: on a high-pressure-drop bed the face carries the feed's molar flow, rho v = rho_F v_F,
+    # where the velocity inlet carries more (face pressure above P_F); default stays the velocity inlet.
+    c_m, y_m, _ = rhs_at({'inletBC': 'molar', 'r_p': 1.5e-4})
+    _, P5m, T5m, v5m = inlet_face(c_m, y_m[0], y_m[2 * c_m.N], y_m[3 * c_m.N], with_v=True)
+    c_v, y_v, _ = rhs_at({'r_p': 1.5e-4})
+    _, P5v, T5v, v5v = inlet_face(c_v, y_v[0], y_v[2 * c_v.N], y_v[3 * c_v.N], with_v=True)
+    _check("molar inletBC: face molar flow = feed (velocity inlet differs)",
+           abs(v5m * P5m / T5m - c_m.vF_s * c_m.PF_s / c_m.TF_s) < 1e-9 and v5v == c_v.vF_s,
+           f"molar {v5m * P5m / T5m:.10f}, velocity v={v5v}")
+    _, _, d_default = rhs_at({})
+    _, _, d_noniso = rhs_at({'thermalMode': 'nonisothermal'})
+    _check("default thermalMode is nonisothermal (rhs identical)", np.array_equal(d_default, d_noniso))
+    _, _, d_iso = rhs_at({'thermalMode': 'isothermal'})
+    _check("isothermal: dT = 0 and dTw = 0 exactly",
+           np.all(d_iso[3 * N:4 * N] == 0) and np.all(d_iso[4 * N:5 * N] == 0))
+    _, _, d_ad = rhs_at({'thermalMode': 'adiabatic'})
+    _check("adiabatic: dTw = 0 exactly, bed T still evolves",
+           np.all(d_ad[4 * N:5 * N] == 0) and np.any(d_ad[3 * N:4 * N] != 0))
+    _, _, d_ins = rhs_at({'thermalMode': 'insulated'})
+    _check("insulated: wall still exchanges heat with the bed", np.any(d_ins[4 * N:5 * N] != 0))
+
+    moved = {'T_amb': 340.0, 'h_out': 55.0, 'h_in': 3.0, 'k_w': 2.0}
+    for mode, removed in (('insulated', ('T_amb', 'h_out')), ('adiabatic', ('T_amb', 'h_out', 'h_in', 'k_w')),
+                          ('isothermal', ('T_amb', 'h_out', 'h_in', 'k_w'))):
+        _, _, ref = rhs_at({'thermalMode': mode})
+        same = all(np.array_equal(ref, rhs_at({'thermalMode': mode, k: moved[k]})[2]) for k in removed)
+        _check(f"{mode}: rhs independent of {', '.join(removed)}", same)
+    _, _, amb = rhs_at({'thermalMode': 'nonisothermal', 'T_amb': 340.0})
+    _check("nonisothermal: rhs depends on T_amb (control)", not np.array_equal(amb, d_noniso))
+
+    try:
+        from bt_core_bridge import load as _ld, make_c_rhs
+        _ld()
+        worst = 0.0
+        for mode in THERMAL_MODES:
+            c, y, dp = rhs_at({'thermalMode': mode})
+            dc = make_c_rhs(c)(0.0, y.copy())
+            for b in range(6):
+                A, B = dp[b * N:(b + 1) * N], dc[b * N:(b + 1) * N]
+                worst = max(worst, float(np.max(np.abs(A - B)) / max(np.max(np.abs(A)), 1e-12)))
+        _check("C rhs = Python rhs in all four modes (<= 1e-12 of block scale)", worst <= 1e-12, f"worst {worst:.2e}")
+    except Exception as e:
+        print(f"  (C core not loadable here, C-vs-Python thermal check skipped: {type(e).__name__})")
+
+    r = run_case_py('ads', base, N_grid=N, t_run=300.0, overrides={'thermalMode': 'isothermal'})
+    Tf = base['T_Feed_C']
+    dev = max(float(np.max(np.abs(np.asarray(a) - Tf))) for a in (r.T_out, r.T25, r.T50, r.T75))
+    _check("isothermal run: every reported bed temperature = T_feed", dev == 0.0, f"max dev {dev:.2e} C")
+
+
+def verify_dm():
+    """Molecular diffusivity modes (DM_MODES): validation, the default, constant D_m in 'feed'/'custom',
+    D_L built from the held D_m, and C = Python per mode.
+
+    Outputs:
+        None - results recorded through _check
+    """
+    print("\n--- Molecular diffusivity modes ---")
+    base = dict(ZEOLITE13X_PRESET, N_grid=8, mode='ads', t_run=600.0)
+    N = 8
+    y_ref = build_initial_condition(build_case(base))
+    y_ref = y_ref * (1 + 0.03 * np.sin(np.arange(y_ref.size)))
+
+    def rhs_at(over):
+        c = build_case(dict(base, **over))
+        return c, make_rhs(c)(0.0, y_ref.copy())
+
+    for over, label in (({'dmMode': 'fixed'}, "unknown dmMode rejected"),
+                        ({'dmMode': 'custom'}, "dmMode 'custom' without Dm_custom rejected"),
+                        ({'dmMode': 'custom', 'Dm_custom': 0.5}, "Dm_custom out of range rejected")):
+        try:
+            build_case(dict(base, **over))
+            _check(label, False, "no error raised")
+        except ValueError:
+            _check(label, True)
+    c0, d_default = rhs_at({})
+    _, d_local = rhs_at({'dmMode': 'local'})
+    cf, d_feed = rhs_at({'dmMode': 'feed'})
+    _check("default dmMode is feed (rhs identical)", c0.dm == 'feed' and np.array_equal(d_default, d_feed))
+    _, d_same = rhs_at({'dmMode': 'custom', 'Dm_custom': cf.Dm_feed})
+    _check("feed = custom at the feed-condition D_m (rhs identical)", np.array_equal(d_feed, d_same))
+    _check("feed differs from local off feed T,P (control)", not np.array_equal(d_feed, d_local))
+    cc, _ = rhs_at({'dmMode': 'custom', 'Dm_custom': 1.6e-5, 'dispModel': 'r76'})
+    dl = 0.7 * 1.6e-5 + 0.5 * cc.v0 * 2 * cc.r_p
+    _check("custom D_m sets Dm_feed and D_L = 0.7 Dm + 0.5 v0 dp (r76)",
+           cc.Dm_feed == 1.6e-5 and abs(cc.Dl_feed - dl) <= 1e-15 * dl, f"Dl_feed {cc.Dl_feed:.6e} vs {dl:.6e}")
+    try:
+        from bt_core_bridge import load as _ld, make_c_rhs
+        _ld()
+        worst = 0.0
+        for over in ({}, {'dmMode': 'feed'}, {'dmMode': 'custom', 'Dm_custom': 1.6e-5}):
+            c, dp = rhs_at(over)
+            dc = make_c_rhs(c)(0.0, y_ref.copy())
+            for b in range(6):
+                A, B = dp[b * N:(b + 1) * N], dc[b * N:(b + 1) * N]
+                worst = max(worst, float(np.max(np.abs(A - B)) / max(np.max(np.abs(A)), 1e-12)))
+        _check("C rhs = Python rhs in all three D_m modes (<= 1e-12 of block scale)", worst <= 1e-12,
+               f"worst {worst:.2e}")
+    except Exception as e:
+        print(f"  (C core not loadable here, C-vs-Python D_m check skipped: {type(e).__name__})")
+
+
 VERIFIERS = {
     'inputs': verify_inputs,
     'isotherms': verify_isotherms,
@@ -3606,6 +4016,8 @@ VERIFIERS = {
     'rhs': verify_rhs,
     'mass_balance': verify_mass_balance,
     'pure_feed': verify_pure_feed,
+    'thermal': verify_thermal,
+    'dm': verify_dm,
 }
 
 

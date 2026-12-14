@@ -86,7 +86,7 @@ BT_API void bt_iast_solve_vec(const BtIso *c0, const BtIso *c1, int n,
                               unsigned char *both, unsigned char *mixed_converged);
 
 /* Heat of adsorption + mass-transfer coefficients */
-enum { BT_HEAT_AUTO = 0, BT_HEAT_CONST = 1, BT_HEAT_LINEARQ = 2 };
+enum { BT_HEAT_AUTO = 0, BT_HEAT_CONST = 1, BT_HEAT_LINEARQ = 2, BT_HEAT_ISOSTERIC = 3 };
 typedef struct { int mode; double value, m, c; } BtHeat;
 
 enum { BT_MTC_CONSTANT = 0, BT_MTC_MACROPORE = 1, BT_MTC_FILM = 2, BT_MTC_MICROPORE = 3, BT_MTC_COMBINED = 4 };
@@ -102,16 +102,22 @@ BT_API void   bt_compute_MTC(const BtMtc *m, double Dm, double T_K, double Q1, d
 
 /* Full right-hand side (make_rhs). State layout: [y1, x1, P, T, Tw, x2], each N long (var-major). */
 enum { BT_ISOMODE_IAST = 0, BT_ISOMODE_COMPETITIVE = 1 };
+/* Heat-transfer mode (bt_engine THERMAL_MODES). 0 = full bed/wall/ambient model; the others switch rhs terms off:
+   insulated: no wall-to-ambient loss, wall ends zero-flux; adiabatic: no bed-to-wall loss, wall held;
+   isothermal: dT = 0 and dP = rP (pressure balance without the thermal coupling), wall held. */
+enum { BT_THERMAL_NONISO = 0, BT_THERMAL_INSULATED = 1, BT_THERMAL_ADIABATIC = 2, BT_THERMAL_ISOTHERMAL = 3 };
+/* Molecular diffusivity (bt_engine DM_MODES): Fuller at each cell's T,P; Fuller once at feed T,P; user constant. */
+enum { BT_DM_LOCAL = 0, BT_DM_FEED = 1, BT_DM_CUSTOM = 2 };
 
 typedef struct {
     BtCase erg;                       /* use_inertial, ergA, ergB0, rho_g0, VMAX, P0, T0, eps, v0, L, Cp_gas, k_z */
     BtIso  comp[2];
     BtHeat heat[2];
     BtMtc  mtc;
-    int    N, isotherm_mode, disp_model, inert1, inert2;
+    int    N, isotherm_mode, disp_model, inert1, inert2, thermal_mode, dm_mode, inlet_bc;   /* BT_THERMAL_*, BT_DM_*, BT_INLET_* */
     double dZ, M1, M2, v1, v2, r_p, mu, DL_custom;
     double rho_s, Cp_s, Cp_ads, eps_fac, h_in, r_in, qs0, Lv0, psi;
-    double pi1, pi2, pi3, Tamb_s, PF_s, TF_s, vF_s, y_f;
+    double pi1, pi2, pi3, Tamb_s, PF_s, TF_s, vF_s, y_f, Dm_const;   /* Dm_const: D_m when dm_mode != LOCAL */
 } BtRhsCase;
 
 typedef struct BtRhs BtRhs;
@@ -129,17 +135,21 @@ BT_API const double *bt_rhs_debug(const BtRhs *r, const char *name);   /* test-o
 /* ===== Case builder (build_case) ===== */
 enum { BT_MODE_ADS = 0, BT_MODE_DES = 1 };
 enum { BT_FLOW_Q = 0, BT_FLOW_V0 = 1 };
+/* Inlet face: VELOCITY fixes v = v_F (Haghpanah 2013 Table 2); MOLAR fixes the molar inflow rho_g v = rho_g,F v_F
+ * (a mass-flow controller), solved by BT_INLET_PASSES fixed-point passes on v = v_F (P_F/T_F) T/P at the face. */
+enum { BT_INLET_VELOCITY = 0, BT_INLET_MOLAR = 1 };
+#define BT_INLET_PASSES 4
 
 /* Flat inputs: the preset/override dict, resolved by the caller (Python or JS). NaN = key absent / None. */
 typedef struct {
     int    mode, N_grid, flow_mode, use_inertial, disp_model, isotherm_mode;
-    int    inert1, inert2, use_knudsen_solo;
+    int    inert1, inert2, use_knudsen_solo, thermal_mode, dm_mode, inlet_bc;
     double t_run, y_Feed, T_Feed_C, P_Feed_bar, T_amb, Q_Feed, v0_input;
     double L_column, r_in, r_out, epsilon, epsilon_p, r_p, tort, mu;
     double rho_s, Cp_s, Cp_gas, k_z, h_in, h_out, rho_w, Cp_w, k_w;
     double M1, M2, v1, v2;                     /* GASES[gas1/2]: mw, dv */
     double r_pore, Dc1, Rc1, Dc2, Rc2, kLDF1, kLDF2;
-    double DL_custom, tProbePct;               /* NaN = None */
+    double DL_custom, tProbePct, Dm_custom;    /* NaN = None */
     BtIso  comp[2];
     BtHeat heat[2];
     BtMtc  mtc;                                /* mode + resistance flags; physical fields are filled by bt_build_case */
@@ -147,7 +157,7 @@ typedef struct {
 
 /* Every numeric attribute bt_engine's Case gets (names match Python), plus the struct bt_rhs_create needs. */
 typedef struct {
-    int    N, inert1, inert2, use_knudsen_solo, use_inertial, trace2, mode, isotherm_mode, disp_model;
+    int    N, inert1, inert2, use_knudsen_solo, use_inertial, trace2, mode, isotherm_mode, disp_model, thermal_mode, dm_mode, inlet_bc;
     double y_Feed_input, y_Feed, dZ, t_run, L, r_in, r_out, eps, eps_p, r_p, tort, mu;
     double rho_s, Cp_s, Cp_gas, Cp_ads, k_z, h_in, h_out, rho_w, Cp_w, k_w, M1, M2, v1, v2;
     double r_pore, Dc1, Rc1, Dc2, Rc2, kLDF1, kLDF2, tProbePct, T_Feed_C, P_Feed_bar, T_amb, P_Feed, T_Feed;
@@ -157,13 +167,15 @@ typedef struct {
     double Tamb_s, PF_s, TF_s, vF_s, y_f, y2_feed, y1_0, x1_0, x2_0, q1_init, q2_init, P_0dim, T_0dim, Tw_0;
     double q1_eq_start, q2_eq_start, q1_eq_end, q2_eq_end, q1_eq_swing, q2_eq_swing;
     double dP_cell_rel;                        /* |Ergun dP| over one cell at feed / P (warn below 1e-6) */
+    double Dm_custom;                          /* NaN unless dm_mode == BT_DM_CUSTOM */
     BtIso  comp[2];                            /* after the inert replacement */
     BtRhsCase rhs;                             /* ready for bt_rhs_create */
 } BtCaseFull;
 
 /* 0 ok; else an error code with bt_last_error() describing it (same conditions as build_case raises). */
 enum { BT_CASE_OK = 0, BT_CASE_ERR_PROBE = 1, BT_CASE_ERR_ZERO_CAPACITY = 2, BT_CASE_ERR_COMPETITIVE = 3,
-       BT_CASE_ERR_DISP = 4, BT_CASE_ERR_ISOMODE = 5, BT_CASE_ERR_GRID = 6, BT_CASE_ERR_DL = 7 };
+       BT_CASE_ERR_DISP = 4, BT_CASE_ERR_ISOMODE = 5, BT_CASE_ERR_GRID = 6, BT_CASE_ERR_DL = 7,
+       BT_CASE_ERR_THERMAL = 8, BT_CASE_ERR_DM = 9 };
 BT_API int         bt_build_case(const BtParams *p, BtCaseFull *c);
 BT_API const char *bt_last_error(void);
 BT_API double      bt_compute_qs0(const BtIso *c1, const BtIso *c2, double T_ref);
@@ -223,6 +235,7 @@ typedef struct {
     int    closure_ref;                     /* BT_REF_*; comp 1 is always n_acc */
     double q_breakthrough, q_eq_target;     /* comp 2 loading check (NaN for comp 1) */
     double err_pct_actualT, q_eq_actualT, T_bed_final_C;
+    double q_solid;                         /* adsorbed-phase change only, mol/kg (q_bt less the gas inventory) */
 } BtMB;
 
 typedef struct {

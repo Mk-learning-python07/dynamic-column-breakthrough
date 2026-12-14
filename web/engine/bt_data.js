@@ -156,6 +156,7 @@ export const BT = {
   "DL_custom",
   "Dc1",
   "Dc2",
+  "Dm_custom",
   "L_column",
   "N_grid",
   "P_Feed_bar",
@@ -167,6 +168,7 @@ export const BT = {
   "comp1",
   "comp2",
   "dispModel",
+  "dmMode",
   "epsilon",
   "epsilon_p",
   "flowMode",
@@ -176,6 +178,7 @@ export const BT = {
   "h_out",
   "heatCfg1",
   "heatCfg2",
+  "inletBC",
   "isothermMode",
   "kLDF1",
   "kLDF2",
@@ -193,6 +196,7 @@ export const BT = {
   "rho_w",
   "tProbePct",
   "t_run",
+  "thermalMode",
   "tort",
   "useErgunInertial",
   "useKnudsenSolo",
@@ -366,6 +370,13 @@ export const BT = {
    1.0,
    "Custom axial dispersion D_L [m2/s]",
    true,
+   false
+  ],
+  "Dm_custom": [
+   1e-09,
+   0.01,
+   "Constant molecular diffusivity D_m [m2/s]",
+   false,
    false
   ]
  },
@@ -773,7 +784,8 @@ export const BT = {
  },
  "HEAT_MODES": {
   "const": 1,
-  "linearQ": 2
+  "linearQ": 2,
+  "isosteric": 3
  },
  "MTC_MODES": {
   "constant": 0,
@@ -901,7 +913,8 @@ export const BT = {
   "q2_eq_end",
   "q1_eq_swing",
   "q2_eq_swing",
-  "dP_cell_rel"
+  "dP_cell_rel",
+  "Dm_custom"
  ],
  "CASE_INTS": [
   "N",
@@ -912,7 +925,10 @@ export const BT = {
   "trace2",
   "mode",
   "isotherm_mode",
-  "disp_model"
+  "disp_model",
+  "thermal_mode",
+  "dm_mode",
+  "inlet_bc"
  ],
  "R_GAS": 8.314463,
  "Y1_NEG_REFLECT": 1e-05,
@@ -923,5 +939,38 @@ export const BT = {
  "OUT_SIG_DIGITS": 5,
  "TIME_SIG_DIGITS": 8,
  "NOISE_FLOOR_REL": 1e-12,
- "DISP_DEFAULT": "r76"
+ "DISP_DEFAULT": "r76",
+ "THERMAL_MODES": {
+  "nonisothermal": 0,
+  "insulated": 1,
+  "adiabatic": 2,
+  "isothermal": 3
+ },
+ "THERMAL_MODES_SORTED": [
+  "adiabatic",
+  "insulated",
+  "isothermal",
+  "nonisothermal"
+ ],
+ "THERMAL_DEFAULT": "nonisothermal",
+ "DM_MODES": {
+  "local": 0,
+  "feed": 1,
+  "custom": 2
+ },
+ "DM_MODES_SORTED": [
+  "custom",
+  "feed",
+  "local"
+ ],
+ "DM_DEFAULT": "feed",
+ "INLET_BCS": {
+  "velocity": 0,
+  "molar": 1
+ },
+ "INLET_BCS_SORTED": [
+  "molar",
+  "velocity"
+ ],
+ "INLET_DEFAULT": "velocity"
 };

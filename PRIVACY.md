@@ -29,7 +29,9 @@ After that, everything runs inside your browser tab. There is no server behind t
 inputs, experimental data files and results are never uploaded, because there is nowhere to
 upload them to. Saved cases, CSV files and reports are downloads to your own computer. The case
 library and small preferences (theme, units) are kept in your browser's local storage, on your
-computer; clearing your browser data removes them. The web version has no update check — it is
+computer; clearing your browser data removes them. The list of this session's runs (inputs and a
+summary of each completed run) is kept in the tab's session storage and the browser erases it when
+the tab closes. The web version has no update check — it is
 always the latest version.
 
 ### The desktop app

@@ -78,6 +78,9 @@ for k in range(260):
             b['isothermMode'] = ['competitive', 'IAST', 'foo', None][int(rng.integers(4))]
         elif r < 0.70:
             b['mtcMode'] = ['film', 'combined', 'micropore', 'constant', 'bogus', None][int(rng.integers(6))]
+            if b['mtcMode'] == 'constant' and rng.random() < 0.7:
+                for _k in ('kLDF1', 'kLDF2'):
+                    b[_k] = [0.1, 0, -1, None, 'x', float('nan'), 2e4, '0.05'][int(rng.integers(8))]
         elif r < 0.74:
             b['dispModel'] = ['custom', 'r76', 'wicke78', 'zz', None][int(rng.integers(5))]
             if rng.random() < 0.5:
@@ -96,6 +99,20 @@ for k in range(260):
             b['mode'] = ['ads', 'des', 'foo', None][int(rng.integers(4))]
     if rng.random() < 0.1:
         b['someUiOnlyKey'] = 1
+    bodies.append(b)
+# thermalMode (added with the heat-transfer modes): fixed cases appended after the seeded set, so the
+# random bodies above are unchanged.
+for k, tm in enumerate(['nonisothermal', 'insulated', 'adiabatic', 'isothermal', 'cooled', None, 3, '']):
+    b = ui_body(list(srv.PRESETS)[k % 2], ('ads', 'des')[k % 2])
+    b['thermalMode'] = tm
+    bodies.append(b)
+# dmMode / Dm_custom (added with the D_m modes), appended the same way.
+for k, (dm, dmc) in enumerate([('local', None), ('feed', None), ('custom', 1.6e-5), ('custom', None),
+                               ('custom', 'abc'), ('custom', 0.5), ('fixed', None), (None, None), (2, None), ('', 3e-5)]):
+    b = ui_body(list(srv.PRESETS)[k % 2], ('ads', 'des')[k % 2])
+    b['dmMode'] = dm
+    if dmc is not None:
+        b['Dm_custom'] = dmc
     bodies.append(b)
 
 
@@ -182,7 +199,11 @@ variants = [{'flowMode': 'v0'}, {'useErgunInertial': False}, {'useErgunInertial'
             {'isothermMode': 'competitive'}, {'isothermMode': 'other'}, {'dispModel': None}, {'resFlags': None},
             {'mtcMode': 'bogus'}, {'comp1': {'model': 'NOPE', 'params': {}}}, {'comp2': {'model': 'SSL', 'params': {'_basis': 'mmHg'}}},
             {'comp1': {'model': 'SSL', 'params': {'_basis': 'kPa', 'qs': '2.5', 'b0': 1e-5, 'dH': -2e4}}},
-            {'L_column': None}, {'gas1': 'Xe'}]
+            {'L_column': None}, {'gas1': 'Xe'},
+            {'thermalMode': 'insulated'}, {'thermalMode': 'adiabatic'}, {'thermalMode': 'isothermal'},
+            {'thermalMode': 'nonisothermal'}, {'thermalMode': 'cooled'}, {'thermalMode': None},
+            {'dmMode': 'feed'}, {'dmMode': 'custom', 'Dm_custom': 1.6e-5}, {'dmMode': 'custom'}, {'dmMode': 'fixed'},
+            {'dmMode': None}, {'dmMode': 'local', 'Dm_custom': 2e-5}]
 for ov in variants:
     p = dict(be.ZEOLITE13X_PRESET); p.update(mode='ads', N_grid=30, t_run=12000.0); p.update(ov); configs.append(p)
 models = br.ISO_MODELS

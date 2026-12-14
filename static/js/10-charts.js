@@ -195,6 +195,8 @@ function mountChart(id) {
   if (!host || !c) return;
   const spec = buildMpSpec(id, c.title, c.data, c.xLabel, c.yLabel);
   if (c.opts) Object.assign(spec, c.opts);
+  // Front view: the result charts open on the window where the front and temperatures change (reset returns here).
+  if (RESULT_CHART_IDS.includes(id) && isFinite(window.chartXMax) && window.chartXMax < spec.xr[1]) spec.xr = [ spec.xr[0], window.chartXMax ];
   spec.height = hostHeight(host);
   mpMount(host, spec);
   if (!mpObservers[id] && typeof ResizeObserver !== "undefined") {
@@ -320,6 +322,46 @@ function makeExpDS(label, data, color = null) {
 }
 
 let chartXAxisMode = "time";
+let chartXView = "front";
+const RESULT_CHART_IDS = [ "chartYout", "chartFlowRatio", "chartTemp", "chartP", "chartV", "chartQ", "chartTw" ];
+
+/**
+ * Time at which the run has done what the charts need to show: outlet y1 within 1 % of its final value
+ * (relative to the feed) and outlet / mid-bed temperatures within 1 K of theirs, plus 25 %. The automatic run
+ * length runs on to 0.01 % for the loadings, which can leave the front in the first few percent of the axis.
+ *
+ * Inputs:
+ *   res : object - {out, meta} result
+ * Outputs:
+ *   t : number - window end [s], NaN when the whole run is needed
+ */
+function chartFrontTime(res) {
+  const o = res && res.out, m = res && res.meta;
+  if (!o || !o.time || !o.time.length || !m) return NaN;
+  const t = o.time, n = t.length, yF = m.y_Feed, yEnd = o.y1out[n - 1];
+  let k = 0;
+  for (let i = n - 1; i >= 0; i--) if (Math.abs(o.y1out[i] - yEnd) > 0.01 * yF) { k = i + 1; break; }
+  [ o.Tout, o.T50 ].forEach(a => {
+    if (!a || !a.length) return;
+    for (let i = n - 1; i >= k; i--) if (Math.abs(a[i] - a[n - 1]) > 1.0) { k = i + 1; break; }
+  });
+  const te = 1.25 * t[Math.min(k, n - 1)];
+  return te > 0 && te < 0.8 * t[n - 1] ? te : NaN;
+}
+
+/**
+ * Switches the result charts between the front window and the full run.
+ *
+ * Inputs:
+ *   v : string - "front" or "full"
+ * Outputs:
+ *   void - sets chartXView, toggles the tabs, redraws the charts
+ */
+function setChartXView(v) {
+  chartXView = v === "full" ? "full" : "front";
+  document.querySelectorAll("#chartXAxisToggle [data-xview]").forEach(b => b.classList.toggle("active", b.dataset.xview === chartXView));
+  if (simData) renderCharts(simData);
+}
 
 /**
  * Switches chart x-axis between time [s] and dimensionless tau; re-renders charts.
@@ -330,10 +372,24 @@ let chartXAxisMode = "time";
  * Outputs:
  *   void - sets chartXAxisMode, toggles #chartXAxisToggle tabs, redraws charts
  */
+/**
+ * Seconds per chart x unit: 1 (time), L/v0 (tau) or 60 x grams of adsorbent (min/g).
+ *
+ * Inputs:
+ *   meta : object - simData.meta
+ * Outputs:
+ *   div : number - x = t / div
+ */
+function chartTimeDiv(meta) {
+  if (chartXAxisMode === "tau" && meta && meta.Lv0 > 0) return meta.Lv0;
+  if (chartXAxisMode === "pergram" && meta && meta.mass_ads > 0) return 60 * meta.mass_ads * 1000;
+  return 1;
+}
+
 function setChartXAxis(mode, el) {
   chartXAxisMode = mode;
-  document.querySelectorAll("#chartXAxisToggle .mtc-tab").forEach(b => b.classList.remove("active"));
-  if (el) el.classList.add("active"); else document.querySelector(`#chartXAxisToggle .mtc-tab[onclick*="'${mode}'"]`)?.classList.add("active");
+  document.querySelectorAll("#chartXAxisToggle [data-xaxis]").forEach(b => b.classList.remove("active"));
+  if (el) el.classList.add("active"); else document.querySelector(`#chartXAxisToggle [data-xaxis="${mode}"]`)?.classList.add("active");
   if (simData) renderCharts(simData);
 }
 
@@ -353,11 +409,17 @@ function renderCharts(result) {
   document.getElementById("chartGrid").style.display = "grid";
   document.getElementById("chartGrid").classList.remove("stale");
   document.getElementById("chartXAxisToggle").style.display = "flex";
-  const useTau = chartXAxisMode === "tau";
-  const t = useTau ? out.tau : out.time;
+  const xDiv = chartTimeDiv(meta);
+  const t = out.time.map(v => v / xDiv);
   const tMax = t[t.length - 1] || 1;
-  const xLabel = useTau ? "τ (dimensionless time) [-]" : "Time [s]";
-  const expX = tv => useTau ? tv / meta.Lv0 : tv;
+  const tFront = chartFrontTime(result);
+  window.chartXMax = chartXView === "front" && isFinite(tFront) ? tFront / xDiv : NaN;
+  const vn = document.getElementById("chartXViewNote");
+  if (vn) vn.textContent = isFinite(tFront)
+    ? (chartXView === "front" ? `0 – ${Math.round(tFront)} s of the ${Math.round(out.time[out.time.length - 1])} s run` : `full ${Math.round(out.time[out.time.length - 1])} s run`)
+    : "the whole run is shown";
+  const xLabel = chartXAxisMode === "tau" ? "τ (dimensionless time) [-]" : chartXAxisMode === "pergram" ? "Time per gram of adsorbent [min/g]" : "Time [s]";
+  const expX = tv => tv / xDiv;
   const youtDatasets = [ makeDS("y_1 (Comp 1)", t.map((_, i) => ({
     x: t[i],
     y: out.y1out[i]
@@ -427,13 +489,16 @@ function renderCharts(result) {
     } ], "ambient", [ 6, 4 ]));
   }
   if (expData && expData.hasT) {
+    // A numbered thermocouple (T1..T4) wears its probe's colour; an unnumbered
+    // column falls back to its position in the file.
     const probeColors = [ "probe1", "probe2", "probe3", "probe4" ];
     expData.Tcols.forEach((col, i) => {
+      const key = col.probe ? probeColors[col.probe - 1] : probeColors[i % probeColors.length];
       const pts = expData.t.map((tv, j) => ({
         x: expX(tv),
         y: col.values[j]
       })).filter(p => p.y !== null && isFinite(p.y));
-      if (pts.length) tempDatasets.push(makeExpDS(`Exp. ${col.header}`, pts, probeColors[i % probeColors.length]));
+      if (pts.length) tempDatasets.push(makeExpDS(`Exp. ${col.header}`, pts, key));
     });
   }
   registerChart("chartTemp", "Column Temperature Profiles", "line", {
@@ -503,7 +568,8 @@ function renderCharts(result) {
       y: Tamb_C
     } ], "ambient", [ 6, 4 ]));
   }
-  registerChart("chartTw", "Wall Temperature", "line", {
+  const twHeld = simData && simData.meta && (simData.meta.thermalMode === "adiabatic" || simData.meta.thermalMode === "isothermal");
+  registerChart("chartTw", twHeld ? "Wall Temperature (not modelled in this thermal mode)" : "Wall Temperature", "line", {
     datasets: twDatasets
   }, xLabel, "T_{wall} [°C]");
 }
@@ -646,7 +712,7 @@ function mbClosureTable(mbs, solver) {
   }).join("");
   const noFlux = mbs.filter(([, mb]) => !("n_in" in mb)).map(([l]) => l);
   return `<details class="mb-card mb-closure"${worst >= MB_CLOSURE_OK ? " open" : ""}>
-    <summary><span class="mb-kicker">Supporting check: mole conservation</span>${noFlux.length === mbs.length ? '<span class="mb-na">n/a</span>' : mbClosureVerdict(worst)}</summary>
+    <summary><span class="mb-kicker">Supporting check: mole balance error</span>${noFlux.length === mbs.length ? '<span class="mb-na">n/a</span>' : mbClosureVerdict(worst)}</summary>
     <div class="mb-how">Boundary flux \\(n_{in}-n_{out}\\) against bed inventory change \\(n_{acc}\\) (adsorbed + \\(\\varepsilon c\\); no macropore gas hold-up). Closure \\(=|n_{in}-n_{out}-n_{acc}|/n_{ref}\\): \\(n_{ref}=|n_{acc}|\\) for Component 1, which the bed retains; \\(n_{ref}=n_{in}\\) for Component 2, the balance gas, which passes through at many times its bed inventory with \\(n_{acc}\\to0\\). A <i>trace</i> Component 2 (feed \\(y_2<10^{-3}\\), e.g. \\(y_{feed}=1\\)) feeds almost nothing, so \\(n_{ref}=\\max(n_{in},n_{out})\\) - in practice the initial balance gas flushed out.</div>
     <table class="res-table mb-ctab"><thead><tr><th></th><th>\\(n_{in}\\) [mol]</th><th>\\(n_{out}\\) [mol]</th><th>\\(n_{in}-n_{out}\\) [mol]</th><th>\\(n_{acc}\\) [mol]</th><th>\\(n_{ref}\\)</th><th>Closure</th><th></th></tr></thead><tbody>${body}</tbody></table>
     <div class="mb-read"><b>Acceptance.</b> Below ${MB_CLOSURE_OK}%: conserved. `
@@ -688,15 +754,18 @@ function mbEquilibriumCard(label, sub, mb, qEqStart, qEqEnd, hasFlux, qInit) {
   if (hasFlux) {
     const swing = qEqEnd - qEqStart;
     const swingActualT = mb.q1_eq_end_actualT - qEqStart;
-    // Deviation of flux-measured swing from the isothermal (T_feed) target swing.
-    devIso = Math.abs(mb.q_bt - swing) * 100 / Math.max(Math.abs(swing), 1e-12);
-    devAct = Math.abs(mb.q_bt - swingActualT) * 100 / Math.max(Math.abs(swingActualT), 1e-12);
+    // Adsorbed phase only: q_bt also carries the gas held in the voids (y P / RT per kg), which the
+    // isotherm does not; q_solid is from the solid profiles (falls back to q_bt for an older engine).
+    const dq = isFinite(mb.q_solid) ? mb.q_solid : mb.q_bt;
+    devIso = Math.abs(dq - swing) * 100 / Math.max(Math.abs(swing), 1e-12);
+    devAct = Math.abs(dq - swingActualT) * 100 / Math.max(Math.abs(swingActualT), 1e-12);
     const q0 = qInit != null && isFinite(qInit) ? qInit : qEqStart;
     rows = [
-      [ `<b>Measured: moles accumulated ÷ mass of adsorbent</b>`, `<b>${(q0 + mb.q_bt).toFixed(4)}</b>`, "mol/kg", 1 ],
+      [ `<b>Simulated: adsorbed-phase loading at the end of the run</b>`, `<b>${(q0 + dq).toFixed(4)}</b>`, "mol/kg", 1 ],
       [ `<b>${qs} at feed conditions</b> (mixture equilibrium, \\(T_{feed}\\))`, `<b>${qEqEnd.toFixed(4)}</b>`, "mol/kg", 1 ],
-      [ "<b>Agreement</b>", `<b>${(100 * Math.abs((q0 + mb.q_bt) - qEqEnd) / Math.max(Math.abs(qEqEnd), 1e-12)).toFixed(2)}</b>`, "%", 1 ],
-      [ `\\(\\Delta q_${sub}\\) over the run (accumulated ÷ \\(m_{ads}\\))`, mb.q_bt.toFixed(4), "mol/kg" ],
+      [ "<b>Agreement</b>", `<b>${(100 * Math.abs((q0 + dq) - qEqEnd) / Math.max(Math.abs(qEqEnd), 1e-12)).toFixed(2)}</b>`, "%", 1 ],
+      [ `\\(\\Delta q_${sub}\\) adsorbed over the run`, dq.toFixed(4), "mol/kg" ],
+      [ `\\(\\Delta q_${sub}\\) incl. gas in the voids (moles accumulated ÷ \\(m_{ads}\\))`, mb.q_bt.toFixed(4), "mol/kg" ],
       [ `Bed loading at \\(t=0\\), \\(q_{${sub},init}\\)`, q0.toFixed(4), "mol/kg" ],
       [ `${qs} isothermal at \\(T_{feed}\\): start → end composition`, `${qEqStart.toFixed(4)} → ${qEqEnd.toFixed(4)}`, "mol/kg" ],
       [ `Target swing \\(\\Delta q_${sub}^{*}\\), isothermal at \\(T_{feed}\\)`, swing.toFixed(4), "mol/kg" ],
@@ -708,7 +777,7 @@ function mbEquilibriumCard(label, sub, mb, qEqStart, qEqEnd, hasFlux, qInit) {
     devIso = mb.err_pct;
     devAct = mb.err_pct_actualT;
     rows = [
-      [ `<b>Measured: bed-average loading, final state</b>`, `<b>${mb.q_breakthrough.toFixed(4)}</b>`, "mol/kg", 1 ],
+      [ `<b>Simulated: bed-average loading, final state</b>`, `<b>${mb.q_breakthrough.toFixed(4)}</b>`, "mol/kg", 1 ],
       [ `<b>${qs} at feed conditions</b> (mixture equilibrium, \\(T_{feed}\\))`, `<b>${mb.q_eq_target.toFixed(4)}</b>`, "mol/kg", 1 ],
       [ "<b>Agreement</b>", `<b>${mb.err_pct.toFixed(2)}</b>`, "%", 1 ],
       [ "<b>Deviation from the isothermal target</b>", `<b>${devIso.toFixed(2)}</b>`, "%", 1 ],
@@ -732,9 +801,10 @@ function mbEquilibriumCard(label, sub, mb, qEqStart, qEqEnd, hasFlux, qInit) {
     `Primary result: loading of ${label}`,
     `Does the loading the run reached match the isotherm at feed conditions? <span style="color:var(--muted);font-weight:400">(${direction})</span>`,
     (headlineNote ? headlineNote + "<br><br>" : "")
-    + "The measured loading is the moles accumulated in the bed divided by the mass of adsorbent, and "
-    + "it is set against the mixture equilibrium loading at feed conditions. <b>This is the comparison "
-    + "that says whether the run reproduced the isotherm.</b> A second target at the bed's actual final "
+    + "The simulated loading is the adsorbed amount in the bed at the end of the run divided by the mass of "
+    + "adsorbent, and it is set against the mixture equilibrium loading at feed conditions. <b>This checks "
+    + "that the run reached the equilibrium its own isotherm inputs define</b>; it says nothing about whether "
+    + "those inputs describe your material. A second target at the bed's actual final "
     + "temperature is given below, because the two part company once the bed leaves \\(T_{feed}\\): "
     + "judge against the isothermal target around breakthrough and against the actual-\\(T\\) target "
     + "at the end of a run that has cooled.",
@@ -744,9 +814,9 @@ function mbEquilibriumCard(label, sub, mb, qEqStart, qEqEnd, hasFlux, qInit) {
       + `<span class="tip" style="margin:0">closest of the two targets</span>`,
     mbTableHtml(rows),
     `<b>Acceptance.</b> Below ${MB_EQ_OK}%, the run reproduced the isotherm and the bed reached `
-    + `equilibrium. ${MB_EQ_OK} - ${MB_EQ_WARN}%, the bed is still approaching it: extend \\(t_{run}\\). `
-    + `Above ${MB_EQ_WARN}%, the run ended well short of equilibrium and the loading is not a `
-    + "measurement of capacity. A bed that has cooled off \\(T_{feed}\\) sits away from the isothermal "
+    + `equilibrium. ${MB_EQ_OK} - ${MB_EQ_WARN}%, the bed is still approaching it: run longer. `
+    + `Above ${MB_EQ_WARN}%, the run ended well short of equilibrium and the loading does not give the `
+    + "equilibrium capacity. A bed that has cooled off \\(T_{feed}\\) sits away from the isothermal "
     + "target by a real margin, which is what the actual-\\(T\\) target is for."
   );
 }
@@ -760,6 +830,11 @@ function mbEquilibriumCard(label, sub, mb, qEqStart, qEqEnd, hasFlux, qInit) {
  * Outputs:
  *   void - updates #mbCards, #paramsTable, #dataTable, #dataNote
  */
+/* Computed-params rows shown in Advanced only (Basic keeps flow, dispersion, pressure drop and equilibrium) */
+const PARAMS_ADV = new Set([ "\\(\\kappa\\) (viscous conductance)", "Archimedes number, \\(Ar\\)", "\\(Re_{mf}\\)",
+  "Minimum fluidization velocity, \\(u_{mf}\\)", "Operating superficial velocity, \\(u_s=\\varepsilon v_0\\)", "π₁", "π₂", "π₃",
+  "\\(qsat_1\\) (normalisation constant)", "\\(qsat_2\\) (normalisation constant)" ]);
+
 function renderResults(result) {
   const {meta} = result;
   const cards = document.getElementById("mbCards");
@@ -805,7 +880,7 @@ function renderResults(result) {
   }
   const pt = document.getElementById("paramsTable");
   const prows = buildParamsRows(meta);
-  pt.innerHTML = prows.map((r, i) => i === 0 ? `<tr>${r.map(c => `<th>${c}</th>`).join("")}</tr>` : `<tr><td>${r[0]}</td><td class="val">${r[1]}</td><td style="color:var(--muted)">${r[2]}</td><td style="color:var(--muted);font-size:11px">${r[3]}</td></tr>`).join("");
+  pt.innerHTML = prows.map((r, i) => i === 0 ? `<tr>${r.map(c => `<th>${c}</th>`).join("")}</tr>` : `<tr${PARAMS_ADV.has(r[0]) ? " data-adv" : ""}><td>${r[0]}</td><td class="val">${r[1]}</td><td style="color:var(--muted)">${r[2]}</td><td style="color:var(--muted);font-size:11px">${r[3]}</td></tr>`).join("");
   renderMath(pt);
   const dt = document.getElementById("dataTable");
   const {out} = result;

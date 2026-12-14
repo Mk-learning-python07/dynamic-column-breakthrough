@@ -74,22 +74,26 @@ const ST0 = {
 const mpUi = (W, H) => Math.max(0.95, Math.min(3.2, Math.min(W, (H || W) * 1.55) / ST0.refW));
 
 
-// Builders pass role names, resolved per draw against theme or print palette.
-// Okabe-Ito based; light/print inks are >=3:1 on white (WCAG 1.4.11).
+// Builders pass role names, resolved per draw from CSS tokens (palettes.css).
+// Probes 1-3 are z/L 0.25/0.50/0.75; probe4 is the custom position, with its
+// own trace-6 so measured T4 points never borrow probe 3's colour.
+//
+// screen colours follow the palette and theme; print/export always uses the
+// fixed --report-* set on white. Hex values are fallbacks only.
 const SERIES_ROLES = {
-  comp1:    { dark: "#56B4E9", light: "#0072B2", print: "#0072B2" },
-  comp2:    { dark: "#F0894A", light: "#C75300", print: "#C75300" },
-  reference:{ dark: "#A7B6AB", light: "#46564B", print: "#46564B" },
-  flow:     { dark: "#56B4E9", light: "#0072B2", print: "#0072B2" },
-  probe1:   { dark: "#45C9A2", light: "#00805E", print: "#00805E" },
-  probe2:   { dark: "#E8B83A", light: "#9A6E00", print: "#9A6E00" },
-  probe3:   { dark: "#E592C6", light: "#A8478A", print: "#A8478A" },
-  probe4:   { dark: "#A3A8FF", light: "#4B4FC9", print: "#4B4FC9" },
-  pressure: { dark: "#A3A8FF", light: "#4B4FC9", print: "#4B4FC9" },
-  velocity: { dark: "#E592C6", light: "#A8478A", print: "#A8478A" },
-  wall:     { dark: "#E8B83A", light: "#9A6E00", print: "#9A6E00" },
-  ambient:  { dark: "#93b0a6", light: "#4a6058", print: "#4a6058" },
-  exp:      { dark: "#e2efeb", light: "#0e1a17", print: "#000000" }
+  comp1:    { v: "--trace-1", p: "--report-trace-1", f: "#005AB5" },
+  comp2:    { v: "--trace-2", p: "--report-trace-2", f: "#D55E00" },
+  flow:     { v: "--trace-1", p: "--report-trace-1", f: "#005AB5" },
+  probe1:   { v: "--trace-3", p: "--report-trace-3", f: "#008856" },
+  probe2:   { v: "--trace-4", p: "--report-trace-4", f: "#882255" },
+  probe3:   { v: "--trace-5", p: "--report-trace-5", f: "#B45309" },
+  probe4:   { v: "--trace-6", p: "--report-trace-6", f: "#5B4BB0" },
+  pressure: { v: "--text-primary", p: "--report-chart-axis", f: "#334155" },
+  velocity: { v: "--text-primary", p: "--report-chart-axis", f: "#334155" },
+  wall:     { v: "--text-primary", p: "--report-chart-axis", f: "#334155" },
+  reference:{ v: "--chart-reference", p: "--report-chart-guide", f: "#64748B" },
+  ambient:  { v: "--chart-reference", p: "--report-chart-guide", f: "#64748B" },
+  exp:      { v: "--trace-measured", p: "--report-measured", f: "#0F172A" }
 };
 
 
@@ -103,13 +107,80 @@ const SERIES_ROLES = {
  * Outputs:
  *   color : string|null - CSS color, or null if c is empty
  */
+// Accessible palette: colour is never the only cue. Each series role gets its
+// own line style and each measured series its own marker shape, on screen and
+// in exports. Other palettes keep the builders' styles (solid / dashed, circles).
+const A11Y_STYLE = {
+  comp1:  { d: null,      m: "circle" },
+  flow:   { d: null,      m: "circle" },
+  comp2:  { d: "dashed",  m: "square" },
+  probe1: { d: null,      m: "circle" },
+  probe2: { d: "dashed",  m: "square" },
+  probe3: { d: "dotted",  m: "triangle" },
+  probe4: { d: "dashdot", m: "diamond" }
+};
+
+/** True while the accessible palette is selected. */
+function mpA11y() {
+  return document.documentElement.getAttribute("data-palette") === "access";
+}
+
+/**
+ * Resolves a line's dash name and marker shape.
+ *
+ * Inputs:
+ *   L : object - plot line {color: role, dash?: "dashed"|"dotted"}
+ * Outputs:
+ *   style : object - {d: dash name or null, m: marker shape}
+ */
+function mpStyle(L) {
+  const a = mpA11y() ? A11Y_STYLE[L.color] : null;
+  return a ? { d: a.d, m: a.m } : { d: L.dash || null, m: "circle" };
+}
+
+/**
+ * Canvas dash array for a dash name at line width w (round caps assumed).
+ */
+function mpDash(name, w) {
+  if (name === "dashed") return [ 3.2 * w, 2.2 * w ];
+  if (name === "dotted") return [ 0.1 * w, 2.3 * w ];
+  if (name === "dashdot") return [ 4.6 * w, 2.1 * w, 0.1 * w, 2.1 * w ];
+  return [];
+}
+
+/**
+ * Traces a marker path of the given shape centred on (x, y); caller fills/strokes.
+ * Shapes are sized to read as the same weight as a circle of radius r.
+ */
+function mpMarker(ctx, shape, x, y, r) {
+  ctx.beginPath();
+  if (shape === "square") {
+    const a = r * 0.9;
+    ctx.rect(x - a, y - a, 2 * a, 2 * a);
+  } else if (shape === "triangle") {
+    const R = r * 1.3;
+    ctx.moveTo(x, y - R);
+    ctx.lineTo(x + R * 0.866, y + R * 0.5);
+    ctx.lineTo(x - R * 0.866, y + R * 0.5);
+    ctx.closePath();
+  } else if (shape === "diamond") {
+    const R = r * 1.3;
+    ctx.moveTo(x, y - R);
+    ctx.lineTo(x + R, y);
+    ctx.lineTo(x, y + R);
+    ctx.lineTo(x - R, y);
+    ctx.closePath();
+  } else {
+    ctx.arc(x, y, r, 0, 6.2832);
+  }
+}
+
 function mpColor(c, print) {
   if (!c) return null;
   const role = SERIES_ROLES[c];
   // Literal colors pass straight through so a builder handing a hex still works.
   if (!role) return c;
-  if (print) return role.print;
-  return currentTheme() === "light" ? role.light : role.dark;
+  return cssVar(print ? role.p : role.v, role.f);
 }
 
 /**
@@ -122,26 +193,27 @@ function mpColor(c, print) {
  *   C : object - {print, bg, halo, fg, edge, guide, series[6]}
  */
 function mpPalette(print) {
-  if (print) return {
-    print: true,
-    bg: "#ffffff",
-    halo: "#ffffff",
-    fg: "#000000",
-    edge: "#000000",
-    guide: "#777777",
-    series: [ "#0a6e54", "#8a5f00", "#2b4a9b", "#c0334a", "#6d3f77", "#1d6b7d" ]
-  };
-  const d = currentTheme() === "dark";
+  const tr = pre => [ 1, 2, 3, 4, 5 ].map(n => cssVar(`--${pre}trace-${n}`, "#334155"));
+  if (print) {
+    const axis = cssVar("--report-chart-axis", "#334155");
+    return {
+      print: true,
+      bg: cssVar("--report-chart-bg", "#ffffff"),
+      halo: cssVar("--report-chart-bg", "#ffffff"),
+      fg: axis,
+      edge: axis,
+      guide: cssVar("--report-chart-guide", "#64748B"),
+      series: tr("report-").concat(cssVar("--report-measured", "#0F172A"))
+    };
+  }
   return {
     print: false,
     bg: "rgba(0,0,0,0)",
-    halo: cssVar("--chart-halo", d ? "#0d1613" : "#ffffff"),
-    fg: cssVar("--chart-fg", d ? "#8b949e" : "#44584f"),
-    edge: cssVar("--chart-edge", d ? "#22332e" : "#c3d4ce"),
-    guide: cssVar("--chart-guide", d ? "#5a8070" : "#8aa89e"),
-    series: d
-      ? [ "#4fd6b8", "#e3b341", "#388bfd", "#f85149", "#bc8cff", "#3fb950" ]
-      : [ "#0a6e54", "#8a5f00", "#2b4a9b", "#c0334a", "#6d3f77", "#1d6b7d" ]
+    halo: cssVar("--chart-halo", "#ffffff"),
+    fg: cssVar("--chart-fg", "#334155"),
+    edge: cssVar("--chart-edge", "#8B9BB0"),
+    guide: cssVar("--chart-guide", "#64748B"),
+    series: tr("").concat(cssVar("--trace-measured", "#0F172A"))
   };
 }
 
@@ -497,13 +569,16 @@ function mpLegendItems(spec, C) {
   return (spec.lines || []).filter(l => l.label).map((l, k) => ({
     t: l.label,
     c: mpColor(l.color, C.print) || C.series[k % C.series.length],
-    d: l.dash,
+    d: mpStyle(l).d,
+    shape: mpStyle(l).m,
+    role: l.color,
     m: !!l.noLine,
     hollow: !!l.hollow
   })).concat((spec.guides || []).filter(g => g.label).map(g => ({
     t: g.label,
     c: C.guide,
-    d: g.dash || "dashed"
+    d: g.dash || "dashed",
+    guide: true
   })));
 }
 
@@ -677,10 +752,11 @@ function mpDraw(ctx, W, H, spec, view, opts) {
   });
   (spec.lines || []).forEach((L, k) => {
     const col = mpColor(L.color, print) || C.series[k % C.series.length];
+    const sty = mpStyle(L), a11y = mpA11y() && !!A11Y_STYLE[L.color];
     if (!L.noLine) {
       ctx.strokeStyle = col;
-      ctx.lineWidth = LW;
-      ctx.setLineDash(L.dash === "dashed" ? [ 3.2 * LW, 2.2 * LW ] : []);
+      ctx.lineWidth = LW * (a11y ? 1.3 : 1);
+      ctx.setLineDash(mpDash(sty.d, ctx.lineWidth));
       ctx.beginPath();
       let up = false;
       for (let i = 0; i < L.x.length; i++) {
@@ -701,16 +777,23 @@ function mpDraw(ctx, W, H, spec, view, opts) {
 
 
       // Measured points overlay a model curve, so they are drawn OPEN (page-color fill,
-      // series-color ring); solid discs bury the curve under dense data.
+      // series-color ring). Dense logs (thousands of rows) are thinned in SCREEN space:
+      // a marker is skipped while it sits within 2.5 diameters of the last one drawn,
+      // so the model line shows between markers at any zoom. Data are untouched.
       const hollow = !!L.hollow;
-      const r = ST.markerSize * s * (hollow ? 0.40 : 0.5);
+      const r = ST.markerSize * s * (hollow ? 0.40 : 0.5) * (a11y ? 1.2 : 1);
+      const gap2 = (5 * r) * (5 * r);
       ctx.lineWidth = ST.markerEdge * s * (hollow ? 1.15 : 1);
       ctx.fillStyle = hollow ? C.halo : col;
       ctx.strokeStyle = hollow ? col : C.halo;
+      let lx = -1e9, ly = -1e9;
       for (let i = 0; i < L.x.length; i++) {
         if (!isFinite(L.y[i])) continue;
-        ctx.beginPath();
-        ctx.arc(X(L.x[i]), Y(L.y[i]), r, 0, 6.2832);
+        const px = X(L.x[i]), py = Y(L.y[i]);
+        if ((px - lx) * (px - lx) + (py - ly) * (py - ly) < gap2) continue;
+        lx = px;
+        ly = py;
+        mpMarker(ctx, sty.m, px, py, r);
         ctx.fill();
         ctx.stroke();
       }
@@ -742,11 +825,13 @@ function mpDraw(ctx, W, H, spec, view, opts) {
   }
   if (opts.band) {
     const b = opts.band;
-    ctx.fillStyle = currentTheme() === "dark" ? "rgba(120,180,160,0.18)" : "rgba(13,122,99,0.12)";
+    ctx.fillStyle = cssVar("--accent-primary", "#1D4ED8");
+    ctx.globalAlpha = 0.18;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.globalAlpha = 1;
     ctx.strokeStyle = C.fg;
     ctx.lineWidth = ST.tickWidth * s;
     ctx.setLineDash([ 4 * s, 4 * s ]);
-    ctx.fillRect(b.x, b.y, b.w, b.h);
     ctx.strokeRect(b.x, b.y, b.w, b.h);
     ctx.setLineDash([]);
   }
@@ -841,8 +926,7 @@ function mpDraw(ctx, W, H, spec, view, opts) {
 
       // Match the open-marker style used on the plot itself.
       const hollow = !!l.hollow;
-      ctx.beginPath();
-      ctx.arc(lx + hl / 2, yy, ST.markerSize * s * (hollow ? 0.40 : 0.5), 0, 6.2832);
+      mpMarker(ctx, l.shape, lx + hl / 2, yy, ST.markerSize * s * (hollow ? 0.40 : 0.5) * (mpA11y() ? 1.2 : 1));
       if (hollow) {
         ctx.fillStyle = C.halo;
         ctx.fill();
@@ -855,8 +939,9 @@ function mpDraw(ctx, W, H, spec, view, opts) {
       }
     } else {
       ctx.strokeStyle = l.c;
-      ctx.lineWidth = LWl;
-      ctx.setLineDash(l.d === "dashed" ? [ 3.2 * LWl, 2.2 * LWl ] : l.d === "dotted" ? [ 1.5 * LWl, 2 * LWl ] : []);
+      ctx.lineWidth = LWl * (mpA11y() && A11Y_STYLE[l.role] ? 1.3 : 1);
+      ctx.lineCap = "round";
+      ctx.setLineDash(l.d === "dotted" && !mpA11y() ? [ 1.5 * LWl, 2 * LWl ] : mpDash(l.d, ctx.lineWidth));
       ctx.beginPath();
       ctx.moveTo(lx, yy);
       ctx.lineTo(lx + hl, yy);

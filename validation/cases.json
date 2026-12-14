@@ -1,0 +1,80 @@
+[
+  {
+    "id": "ward2022",
+    "title": "Ward & Pini (2022)",
+    "citation": "A. Ward, R. Pini, Integrated uncertainty quantification and sensitivity analysis of single-component dynamic column breakthrough experiments, Adsorption 28 (2022) 161-183.",
+    "doi": "10.1007/s10450-022-00361-z",
+    "licence": "CC BY 4.0",
+    "system": "Pure CO2 into a He-filled bed of activated carbon, 50 / 100 / 200 cm3/min, 1 bar, 293 K (Fig. 2, adsorption).",
+    "data": "Fig. 2 measured circles and the paper's model lines, digitised by the Skarstrom project (Apache-2.0, commit 8bc2eba).",
+    "show": true,
+    "findings": [
+      "Every input is the paper's (Tables 1, 2, 6 and Eqs. 4-10). The model is the paper's except for the composition term of its energy balance, which the app does not carry.",
+      "The fronts follow the paper's model within about 2 % and the measurements within about 5 %; the paper's own model is late against the measurements by a similar amount.",
+      "Thermocouple peaks are above the paper's model by 1-5 K, more at the higher flows; the bed starts at the feed temperature (293 K) where the paper starts it at 291.4 K.",
+      "Outlet-flow and composition errors are dominated by the sharp front: a front a few tens of seconds off gives a large NRMSE on the few digitised points that fall on it.",
+      "The paper reports no adsorbed amount, so there is no loading comparison. Integrating the digitised outlet flow is not a substitute: the t = 0 surge and the step at the front are one or two points each, and the measured plateau sits 2-5 % below the feed flow."
+    ]
+  },
+  {
+    "id": "nguyen2022_calf20",
+    "title": "Nguyen et al. (2022), CALF-20",
+    "citation": "T.T.T. Nguyen, J.-B. Lin, G.K.H. Shimizu, A. Rajendran, Separation of CO2 and N2 on a hydrophobic metal organic framework CALF-20, Chem. Eng. J. 442 (2022) 136263.",
+    "doi": "10.1016/j.cej.2022.136263",
+    "licence": "publisher copyright (Elsevier); supporting-information workbook",
+    "system": "CO2/N2 at 5 / 15 / 30 % CO2 into an N2-filled bed (Fig. 5), competitive loadings (Fig. 7), CO2/He at 100 / 70 / 50 % into a He-filled bed (Fig. 4).",
+    "data": "Fig. 5 and Fig. 7 from the paper's supporting-information workbook; Fig. 4 digitised by the Skarstrom project (Apache-2.0, commit 8bc2eba).",
+    "show": true,
+    "findings": [
+      "Competitive (extended-Langmuir) loadings reproduce the measured binary loadings of Fig. 7 within 1.5 %, and the adsorbed CO2 at the end of each Fig. 5 run is within 2 % of Fig. 7.",
+      "The CO2/N2 fronts are within about 5 % of the measurements at 5 and 30 % CO2 and about 12 % late at 15 %, whose run record is inconsistent with its Fig. 7 loading.",
+      "Peak temperatures at 15 and 30 % CO2 are 3-6 K below the measurements; the measured curves have no shoulder, the app shows one at the 0.75 L probe.",
+      "In He the app is close to the paper's model in peak temperature and a few per cent later in the front; both models are later than the measurements."
+    ]
+  },
+  {
+    "id": "vysyaraju2024",
+    "title": "Vysyaraju et al. (2024)",
+    "citation": "R. Vysyaraju, J.A. Sawada, L. Estupinan Perez, A. Rajendran, Simulation and experimental demonstration of helium purification from He/N2 mixtures by pressure swing adsorption, Chem. Eng. J. 499 (2024) 155929.",
+    "doi": "10.1016/j.cej.2024.155929",
+    "licence": "CC BY-NC-ND 4.0",
+    "system": "N2 and N2/He into a He-filled bed of zeolite 5A at 0.95 bar (100 / 74.5 / 51.5 % N2, adsorption and He desorption) and 11.2 bar (Figs 4-5).",
+    "data": "Measured markers and the paper's model lines read exactly from the vector graphics of the article PDF.",
+    "show": true,
+    "findings": [
+      "The paper's model is the Haghpanah 2013 model, the same equations as the app; every input is from Tables 1-2.",
+      "The adsorbed N2 is 5 % above the loading the paper reports from the adsorption run (0.56 mol/kg) and 1.4 % above the amount desorbed (0.58 mol/kg); the paper's own isotherm gives the same excess, while the fronts are 1-6 % early, so the bed in the app holds slightly less adsorbent than the rig's.",
+      "Fronts are within about 3 % of the paper's model and 1-6 % early against the measurements; the adsorption temperature peak matches within 0.5 K.",
+      "In the He desorption the app cools about 2 K less than both the measurement and the paper's model; not explained yet.",
+      "At 11.2 bar the molecular diffusivity of Table 1 (a 1-bar value) is scaled 1/P; unscaled, the front smears far beyond the data."
+    ]
+  },
+  {
+    "id": "zafanelli2023",
+    "title": "Zafanelli et al. (2023)",
+    "citation": "L.F.A.S. Zafanelli, E. Aly, A.E. Rodrigues, J.A.C. Silva, A novel cryogenic fixed-bed adsorption apparatus for studying green hydrogen recovery from natural gas grids, Sep. Purif. Technol. 307 (2023) 122824.",
+    "doi": "10.1016/j.seppur.2022.122824",
+    "licence": "CC BY-NC-ND 4.0",
+    "system": "CH4/H2 80/20 into an H2-saturated bed of binder-free 13X at 273 K / 18 bar, 231 K / 15 bar and 195 K / 12 bar (Fig. 6).",
+    "data": "Measured markers located by colour in the figure image of the article PDF.",
+    "show": true,
+    "findings": [
+      "Competitive dual-site / single-site Langmuir exactly as the paper's Eq. 12; run conditions from SI Table S5, transport from Table 4.",
+      "The adsorbed CH4 matches Table S5 within 3.3 % (B1) and 1 % (B2, B3), yet the fronts are 8-10 % late at all three temperatures: the isotherm is right and the offset is in the amount of adsorbent. The adsorbent mass is not printed and the particle density is borrowed from another 13X (SI Table S2), so the bed in the app is likely about 10 % too heavy. Front shapes and the H2 roll-down match.",
+      "The paper's separate gas and solid energy balances are not in the app (thermal equilibrium)."
+    ]
+  },
+  {
+    "id": "haghpanah2013",
+    "title": "Haghpanah et al. (2013)",
+    "citation": "R. Haghpanah, A. Majumder, R. Nilam, A. Rajendran, S. Farooq, I.A. Karimi, M. Amanullah, Multiobjective optimization of a four-step adsorption process for postcombustion CO2 capture via finite volume simulation, Ind. Eng. Chem. Res. 52 (2013) 4249-4265.",
+    "doi": "10.1021/ie302658y",
+    "licence": "publisher copyright (ACS)",
+    "system": "Adiabatic CO2/N2 breakthrough on Zeochem 13X, the paper's own simulation (Fig. 4).",
+    "data": "Fig. 4 digitised.",
+    "show": false,
+    "findings": [
+      "Code-to-code check of the model the app implements; run with the others but not listed."
+    ]
+  }
+]

@@ -59,7 +59,11 @@ for ov in ({'tProbePct': 40}, {'gas2': 'He'}, {'y_Feed': 1.0}, {'isothermMode': 
            {'N_grid': 7, 't_run': 900}, {'N_grid': 100, 't_run': 3000}, {'gas1': 'He', 'gas2': 'N2'},
            {'P_Feed_bar': 6.0, 'Q_Feed': 0.2},                                   # low pressure drop warning
            {'P_Feed_bar': 0.4, 'Q_Feed': 7.0, 'mtcMode': 'film', 'L_column': 0.03},  # mass balance on a tiny uptake
-           {'tProbePct': 'abc'}, {'gas1': 'He', 'gas2': 'He'}, {'dispModel': 'custom', 'DL_custom': 2.0}):
+           {'tProbePct': 'abc'}, {'gas1': 'He', 'gas2': 'He'}, {'dispModel': 'custom', 'DL_custom': 2.0},
+           {'thermalMode': 'insulated'}, {'thermalMode': 'adiabatic'}, {'thermalMode': 'isothermal'},  # heat-transfer modes
+           {'thermalMode': 'cooled'},                                            # rejected
+           {'dmMode': 'feed'}, {'dmMode': 'custom', 'Dm_custom': 1.6e-5},         # D_m modes
+           {'dmMode': 'custom'}):                                                # rejected
     bodies.append(body_from(Z, 'ads' if 'des' not in ov else 'des', **ov))
 bodies.append(body_from(be.ACTIVATED_CARBON_PRESET, 'ads', isothermMode='competitive'))   # rejected (Toth)
 bodies.append(body_from(Z, 'ads', comp1={'model': 'SSL', 'params': {'qs': 0.0, 'b0': 1e-5, 'dH': -2e4, '_basis': 'bar'}}))

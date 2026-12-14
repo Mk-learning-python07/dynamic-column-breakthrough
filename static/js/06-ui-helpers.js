@@ -370,6 +370,35 @@ function applyTheme(t, persist) {
   if (typeof simData !== "undefined" && simData) requestAnimationFrame(repaintCharts);
 }
 
+const PALETTES = [ "slate", "monograph", "process", "crisp", "original", "greengold", "access" ];
+
+/**
+ * Sets the colour palette (data-palette on <html>), syncs the picker, and
+ * repaints any drawn charts. Data and results are untouched.
+ *
+ * Inputs:
+ *   p       : string  - one of PALETTES; anything else falls back to "original"
+ *             (Ink and Indigo, the default)
+ *   persist : boolean - store the choice in localStorage
+ * Outputs:
+ *   void
+ */
+function applyPalette(p, persist) {
+  const pal = PALETTES.includes(p) ? p : "original";
+  document.documentElement.setAttribute("data-palette", pal);
+  const sel = document.getElementById("paletteSel");
+  if (sel && sel.value !== pal) sel.value = pal;
+  if (persist) {
+    try { localStorage.setItem("bt_palette", pal); } catch (e) {}
+  }
+  if (typeof simData !== "undefined" && simData) requestAnimationFrame(repaintCharts);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  syncThermalModeTabs();
+  applyPalette(document.documentElement.getAttribute("data-palette"), false);
+});
+
 /**
  * Switches between light and dark theme and persists the choice.
  *
@@ -454,25 +483,35 @@ function showTab(name, el) {
   document.getElementById("howtoArea").style.display = name === "howto" ? "block" : "none";
   if (name === "charts" && simData) requestAnimationFrame(repaintCharts);
   if (name === "expvalidation") renderExpValidationTab();
-  if (name === "reportlib") renderLibrary();
+  if (name === "reportlib") { renderLibrary(); if (typeof sessionRender === "function") sessionRender(); }
   if (name === "logs") renderLogsTab();
   if (name === "howto") renderMath(document.getElementById("howtoArea"));
 }
 
 /**
- * Switches adsorption/desorption UI: tip, t_run label and default t_run (600/12000 s).
+ * Switches adsorption/desorption UI: tip, t_run label and t_run (trunBand().def x the equilibrium breakthrough time,
+ * 5x adsorption / 10x desorption; 600/12000 s when that cannot be computed).
  *
  * Inputs:
  *   none
+ *   keepTrun : boolean - true to leave #t_run as it is (case load)
  * Outputs:
  *   void - updates #desModeTip, #tRunLabel, #t_run, t_run suggestion
  */
-function onModeChange() {
+function onModeChange(keepTrun) {
+  keepTrun = keepTrun === true;
   const mode = document.getElementById("simMode").value;
   document.getElementById("desModeTip").style.display = mode === "des" ? "block" : "none";
   document.getElementById("tRunLabel").innerHTML = mode === "des" ? "\\(t_{run}\\) - desorption <span>[s]</span>" : "\\(t_{run}\\) - adsorption <span>[s]</span>";
   renderMath(document.getElementById("tRunLabel"));
-  document.getElementById("t_run").value = mode === "des" ? 600 : 12000;
+  if (!keepTrun) document.getElementById("t_run").value = mode === "des" ? 600 : 12000;
+  // start from the suggested 5x the equilibrium breakthrough time when the inputs allow it, so a mode switch
+  // never leaves a run that ends before the front arrives (or before the bed clears)
+  if (typeof updateTrunSuggestion === "function") {
+    window.v5Tbt = NaN;
+    updateTrunSuggestion();
+    if (!keepTrun && isFinite(window.v5Tbt) && window.v5Tbt > 0) document.getElementById("t_run").value = Math.round(trunBand().def * window.v5Tbt);
+  }
   updateTrunSuggestionDebounced();
 }
 
@@ -519,6 +558,203 @@ function onFlowInputModeChange() {
 function setDpEquation(eq) {
   document.getElementById("chkErgunInertial").checked = eq === "ergun";
   syncDpEquationTabs();
+}
+
+const THERMAL_MODE_LIST = [ "nonisothermal", "insulated", "adiabatic", "isothermal" ];
+
+// Inputs each heat-transfer mode does not use (bt_engine THERMAL_MODES). Insulated keeps T_ambient: it is the
+// wall's starting temperature. These fields are dimmed and skipped by the input checks, never cleared.
+const THERMAL_UNUSED = {
+  nonisothermal: [],
+  insulated: [ "h_out" ],
+  adiabatic: [ "h_in", "h_out", "T_ambient", "rho_w", "Cp_w", "k_w" ],
+  isothermal: [ "h_in", "h_out", "T_ambient", "rho_w", "Cp_w", "k_w", "Cp_s", "Cp_gas", "k_z" ]
+};
+
+const THERMAL_TIPS = {
+  nonisothermal: "Full model: the bed exchanges heat with the column wall (\\(h_{in}\\)), the wall with the surroundings (\\(h_{out}\\)) and, through its ends, with the fittings at \\(T_{amb}\\). Use it for a real laboratory column.",
+  insulated: "No heat reaches the surroundings: the outer-wall term is off and the wall ends are closed. The bed still heats the wall, which stores that heat, so the peak depends on the wall's mass. \\(T_{amb}\\) is only the wall's starting temperature. Use it for a lagged column.",
+  adiabatic: "No heat leaves the bed at all and the wall is not modelled: the textbook adiabatic limit (Ruthven, ch. 9). It gives the highest temperature peak and the earliest breakthrough for exothermic adsorption.",
+  isothermal: "The bed is held at \\(T_{feed}\\): no energy balance, and the pressure balance drops its thermal term. Heats of adsorption, heat capacities and wall inputs are not used. The lower limit of the thermal effect, and the case equilibrium theory describes."
+};
+
+/**
+ * Sets the heat-transfer mode (#thermalMode) and refreshes its tabs, note and the inputs it does not use.
+ *
+ * Inputs:
+ *   mode : string - one of THERMAL_MODE_LIST; anything else falls back to "nonisothermal"
+ * Outputs:
+ *   void
+ */
+function setThermalMode(mode, user) {
+  if (user) window.thermalAuto = false;
+  document.getElementById("thermalMode").value = THERMAL_MODE_LIST.includes(mode) ? mode : "nonisothermal";
+  syncThermalModeTabs();
+  if (typeof updateThermalCheckDebounced === "function") updateThermalCheckDebounced();
+}
+
+/**
+ * Highlights the tab matching #thermalMode, writes its note and dims the inputs that mode does not use.
+ *
+ * Inputs:
+ *   none
+ * Outputs:
+ *   void
+ */
+/**
+ * Basic starts isothermal (no heat-transfer data needed) unless the user or a case chose a mode;
+ * leaving Basic restores the preset's own mode if Basic had set it.
+ *
+ * Inputs:
+ *   basic : boolean - entering Basic (true) or Advanced (false)
+ * Outputs:
+ *   void
+ */
+function basicThermalDefault(basic) {
+  const el = document.getElementById("thermalMode");
+  if (!el) return;
+  const pr = typeof PRESETS !== "undefined" ? PRESETS[(document.getElementById("presetSel") || {}).value] : null;
+  const own = (pr && pr.thermalMode) || "nonisothermal";
+  if (basic && window.thermalAuto !== false && !(pr && pr.thermalMode) && el.value !== "isothermal") {
+    setThermalMode("isothermal"); window.thermalAuto = true;
+  } else if (!basic && window.thermalAuto === true && el.value === "isothermal") {
+    setThermalMode(own); window.thermalAuto = undefined;
+  }
+}
+
+function syncThermalModeTabs() {
+  const el = document.getElementById("thermalMode");
+  if (!el) return;
+  const mode = THERMAL_MODE_LIST.includes(el.value) ? el.value : "nonisothermal";
+  el.value = mode;
+  document.querySelectorAll("#thermalModeTabs .mtc-tab").forEach(t => {
+    t.classList.toggle("active", t.dataset.thermal === mode);
+    t.setAttribute("aria-checked", String(t.dataset.thermal === mode));
+  });
+  const tip = document.getElementById("thermalModeTip");
+  if (tip) {
+    tip.innerHTML = THERMAL_TIPS[mode];
+    if (typeof renderMath === "function") renderMath(tip);
+  }
+  const unused = THERMAL_UNUSED[mode];
+  Object.values(THERMAL_UNUSED).flat().forEach(id => {
+    const f = document.getElementById(id)?.closest(".field");
+    if (!f) return;
+    const off = unused.includes(id);
+    f.classList.toggle("v5-off", off);
+    f.title = off ? "Not used in this thermal mode" : "";
+  });
+  const rc = document.getElementById("rcCard");
+  if (rc) rc.classList.toggle("v5-off", mode === "adiabatic" || mode === "isothermal");
+  if (typeof v5AlsoUsed === "function") v5AlsoUsed();
+}
+
+const DM_MODE_LIST = [ "feed", "custom", "local" ];
+const DM_LABELS = { local: "Fuller, local T and P", feed: "Fuller at feed T and P (constant)", custom: "Constant (user value)" };
+const DM_TIPS = {
+  local: "Fuller evaluated in every cell at its own \\(T\\) and \\(P\\), each time step. Follows the heat and pressure waves.",
+  feed: "Fuller evaluated once at feed \\(T\\) and \\(P\\) and held along the bed. Matches models that state a constant \\(D_m\\) at feed conditions.",
+  custom: "Your \\(D_m\\), held constant along the bed - e.g. a value stated in a paper you are reproducing. Feeds the film and macropore coefficients and \\(D_L\\)."
+};
+
+/**
+ * Selects the molecular-diffusivity mode and refreshes the previews that use D_m.
+ *
+ * Inputs:
+ *   mode : string - DM_MODE_LIST entry (anything else falls back to "feed")
+ * Outputs:
+ *   void
+ */
+function setDmMode(mode) {
+  document.getElementById("dmMode").value = DM_MODE_LIST.includes(mode) ? mode : "feed";
+  syncDmModeTabs();
+  const dmc = document.getElementById("Dm_custom");
+  if (mode === "custom" && dmc && !(parseFloat(dmc.value) > 0) && typeof feedDm === "function") {
+    dmc.value = fullerFeedDm().toExponential(3);
+  }
+  onDmCustomInput();
+}
+
+/**
+ * Refreshes everything downstream of D_m after the mode or the constant changes.
+ *
+ * Inputs:
+ *   none
+ * Outputs:
+ *   void
+ */
+function onDmCustomInput() {
+  if (typeof updateFullerPreview === "function") updateFullerPreview();
+  if (typeof updateDispPreviewDebounced === "function") updateDispPreviewDebounced();
+  if (typeof v5Checks === "function") setTimeout(v5Checks, 0);
+}
+
+/**
+ * Highlights the tab matching #dmMode, writes its note and shows the constant field in 'custom'.
+ *
+ * Inputs:
+ *   none
+ * Outputs:
+ *   void
+ */
+function syncDmModeTabs() {
+  const el = document.getElementById("dmMode");
+  if (!el) return;
+  const mode = DM_MODE_LIST.includes(el.value) ? el.value : "feed";
+  el.value = mode;
+  document.querySelectorAll("#dmModeTabs .mtc-tab").forEach(t => {
+    t.classList.toggle("active", t.dataset.dm === mode);
+    t.setAttribute("aria-checked", String(t.dataset.dm === mode));
+  });
+  const f = document.getElementById("dmCustomField");
+  if (f) f.style.display = mode === "custom" ? "" : "none";
+  const tip = document.getElementById("dmModeTip");
+  if (tip) {
+    tip.innerHTML = DM_TIPS[mode];
+    if (typeof renderMath === "function") renderMath(tip);
+  }
+}
+
+/**
+ * Display name of a molecular-diffusivity mode, with the constant when one was used.
+ *
+ * Inputs:
+ *   m   : string|undefined - DM_MODE_LIST entry (undefined = a run from before the modes existed)
+ *   val : number|null - Dm_custom for 'custom'
+ * Outputs:
+ *   label : string
+ */
+function dmModeLabel(m, val) {
+  const k = m || "local";
+  if (k === "custom" && Number.isFinite(val)) return `Constant, ${Number(val).toExponential(3)} m²/s`;
+  return DM_LABELS[k] || String(m);
+}
+
+const THERMAL_LABELS = { nonisothermal: "Non-isothermal (bed, wall, ambient)", insulated: "Insulated column", adiabatic: "Ideal adiabatic", isothermal: "Isothermal at T_feed" };
+
+/**
+ * Display name of a heat-transfer mode.
+ *
+ * Inputs:
+ *   m : string|undefined - THERMAL_MODE_LIST entry (undefined = a run from before the modes existed)
+ * Outputs:
+ *   label : string
+ */
+function thermalModeLabel(m) {
+  return THERMAL_LABELS[m || "nonisothermal"] || String(m);
+}
+
+/**
+ * True when the selected heat-transfer mode uses input `id` (see THERMAL_UNUSED).
+ *
+ * Inputs:
+ *   id : string - input element id
+ * Outputs:
+ *   used : boolean
+ */
+function thermalUses(id) {
+  const mode = document.getElementById("thermalMode")?.value || "nonisothermal";
+  return !(THERMAL_UNUSED[mode] || []).includes(id);
 }
 
 /**
@@ -1114,8 +1350,49 @@ function renderLogsTab() {
     el.innerHTML = '<div class="tip">No log entries yet - run a simulation to see solver progress here.</div>';
     return;
   }
-  el.innerHTML = logHistory.map(e => `<div class="logline ${e.cls}"><span class="logtime">${e.t.toLocaleTimeString()}</span>${escapeHtml(e.msg)}</div>`).join("");
+  const basic = document.body.classList.contains("ui-basic") && !document.getElementById("chkLogAll")?.checked;
+  const rows = basic ? logHistory.filter(basicLogKeep) : logHistory;
+  const title = document.getElementById("logsTitle"), note = document.getElementById("logsNote");
+  if (title) title.textContent = basic ? "RUN LOG" : "FULL SOLVER LOG";
+  if (note) note.textContent = basic
+    ? "What each run did: the input check, the run, its length, the result and any warning. Tick \"show every solver message\" for the full list of parameters and solver details."
+    : "Every message the solver has posted this session, with timestamps - the status bar only shows the most recent one at a glance.";
+  el.innerHTML = rows.map(e => `<div class="logline ${e.cls}"><span class="logtime">${e.t.toLocaleTimeString()}</span>${escapeHtml(basic ? basicLogText(e.msg) : e.msg)}</div>`).join("");
   el.scrollTop = el.scrollHeight;
+}
+
+/**
+ * Basic-mode log filter: errors, warnings and the lines that say what the run did; the parameter
+ * listing, separators and solver internals stay in the full log.
+ *
+ * Inputs:
+ *   e : object - logHistory entry {t, msg, cls}
+ * Outputs:
+ *   keep : boolean
+ */
+function basicLogKeep(e) {
+  if (e.cls === "err" || e.cls === "warn") return true;
+  return /^(Pre-flight|RUN  |  Feed  |Run length chosen|Not finished|The run stopped|✓ Simulation complete|  Balances|Cancel|Simulation cancelled)/.test(e.msg);
+}
+
+/**
+ * Plain wording for the Basic log of a few full-log lines.
+ *
+ * Inputs:
+ *   msg : string - full-log message
+ * Outputs:
+ *   text : string - Basic wording
+ */
+function basicLogText(msg) {
+  const m = String(msg);
+  if (/^RUN  /.test(m)) {
+    const parts = m.replace(/^RUN\s+/, "").split(/\s+\|\s+/);
+    return `Run started: ${(parts[1] || "").toLowerCase()}, ${parts[0] || ""}`;
+  }
+  if (/^  Feed  /.test(m)) return "Feed: " + m.replace(/^\s*Feed\s+/, "").replace(/degC/g, "°C");
+  if (/^  Balances/.test(m)) return "Mole balance error: " + m.replace(/^\s*Balances\s+mole closure\s*/, "").replace(/\s*\|.*$/, "");
+  if (/^✓ Simulation complete/.test(m)) return m.replace(/ - see the .*$/, ".");
+  return m;
 }
 
 const ADV_LOG_KEY = "bt.advancedLogs";

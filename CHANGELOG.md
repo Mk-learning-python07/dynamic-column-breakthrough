@@ -3,6 +3,213 @@
 Covers `bt.html`, `bt_engine.py`, `bt_server.py`, `build_exe.py`. For `bt_engine.py`'s
 earlier, pre-existing history (function-level physics/unit fixes), see `log.md`.
 
+## v6 (unreleased)
+
+Physics and numerics:
+- **Thermal modes** (`thermalMode`, Heat transfer step; Python, C, WebAssembly): `nonisothermal` (full
+  bed / wall / ambient model, unchanged default), `insulated` (wall stores heat, no loss to ambient, wall
+  ends closed), `adiabatic` (no heat leaves the bed, wall held), `isothermal` (bed at T_feed; the pressure
+  balance loses its thermal coupling). Energy closure 0.02-0.04 % in all four modes.
+- **Molecular diffusivity modes** (`dmMode`, ABI 17): `feed` (Fuller once at feed T and P, the new
+  default), `custom` (`Dm_custom`, e.g. a paper's constant), `local` (Fuller per cell, the earlier
+  behaviour; cases saved before v6 load as `local` and reproduce their numbers).
+- **Edwards-Richardson axial dispersion corrected** to Ruthven Eq. 7.9:
+  D_L = 0.73 D_m + 0.5 v d_p / (1 + 13 x 0.73 D_m/(v d_p)). The earlier formula went to 0.58 v d_p instead of
+  0.73 D_m at low velocity (about half the right D_L at low Re, 9 % high at Haghpanah's velocity). Only runs
+  that chose this correlation change; the default (0.7 D_m + 0.5 v d_p) does not.
+- **Mass balance (reported) corrected** (Haghpanah 2013 Eqs 43-46): the bed inventory is integrated by the
+  trapezoid rule over the inlet face, the cell centres and the outlet face with their true values, and the
+  outflow (Eq. 45) uses the outlet-face pressure. Before, Simpson's rule placed the cell centres at
+  linspace(0, L, N), stretching the profile by N/(N-1): the reported CO2 error was 1.2 % at N 30 (0.6 % at
+  N 60) for a solution that conserves mass to about 1e-3 %. Also corrects the reported breakthrough
+  loading, the comp-2 balance and the final mean bed temperature. The solution itself is unchanged.
+- **Heat of adsorption at the partial pressure**: with *From isotherm*, the site loadings that weight a
+  dual-site blend (DSL, DSLF), and DSBET's Clausius-Clapeyron heat, are evaluated at each component's
+  partial pressure y_i P in the cell instead of the total pressure. Where a gas is dilute (the leading edge
+  of a front) the heat now follows the stronger site. CALF-20 15/30 % CO2: peaks +0.3-0.4 K, fronts within
+  0.2 %. No change for single-site models, Constant / Linear modes, or sites of equal energy. Explained in
+  the How to use tab.
+- **Exact isosteric heat** as a second isotherm-based heat mode for DSL and DSLF (`heatCfg` mode
+  `isosteric`): the isotherm's own RT^2 (dq/dT)_P / [P (dq/dP)_T] in closed form, sites weighted by
+  q_s theta (1 - theta), minus n RT per site on a concentration basis. The site-energy blend stays the default.
+- **Constant k**: the request is rejected unless k is given (> 0) for both components.
+- **Basic and Advanced modes**: a header switch (asked once on first launch, then remembered). Basic shows
+  the material, gases, feed, column, thermal mode, isotherms and the mass-transfer rate (constant k, optionally
+  the same for both components, or the preset's macropore estimate) with D_L from the basic correlation or a
+  constant; everything else keeps its value, is still used and is saved. Basic Computed params leaves out the
+  solver-level rows. "Same k for both components" works in both modes.
+- **Basic mode lists what it hides**: each input step ends with "Also used in this step: n values", a collapsed
+  read-only list of the hidden inputs that act in this run (thermal-mode-unused ones left out), with a
+  "Change in Advanced" button that opens that step.
+- **Presets no longer inherit the previous preset's values**: every material input a preset does not give
+  returns to the page default (13X pellet, Haghpanah 2013 Table 3), and the preset note names those inputs.
+  Before, choosing Mg-MOF-74 or UTSA-16 after CALF-20 kept CALF-20's density, voidage and heat transfer.
+  Leaving the Haghpanah validation preset returns its column, wall, feed and run settings to the defaults.
+  Activated carbon now sets the bed voidage from Dantas et al. 2011 (0.52, Tables 2-3).
+- **Automatic run length** (always in Basic; "Automatic run length" box in Advanced): no t_run to set. The app
+  estimates a length, runs, and checks the end state: outlet y1 within 0.01 % of the feed (adsorption) or below
+  0.01 % of it (desorption), with outlet and mid-bed temperatures steady to 0.5 K over the last tenth of the run,
+  so the final loading matches the isotherm (adsorption) or the bed is clean (desorption). Not finished: the
+  run is repeated at 2x (four times at most, then a warning). Finished before half the run: repeated once at
+  1.3x the end-state time. The length used is written back to t_run. Estimate: adsorption 8 t_bt (3 t_bt
+  isothermal); desorption 2 t_eq + 3 t_bt, where t_eq is when the y1 = 0.01 % y_feed characteristic leaves the
+  column (speed v / (1 + (1-eps)/eps rho_s dq1/dC1) there, Ruthven Eq. 8.10). On the presets the CO2 removed
+  in desorption now equals the initial loading (0.00 %) and the adsorbed loading the feed isotherm (0.00-0.17 %).
+- **Inlet boundary option, inletBC (Advanced, Feed card "Inlet holds")**: 'velocity' (default, Haghpanah 2013
+  Table 2: v = v0 at the inlet face) or 'molar' (mass-flow controller: the face carries the feed's molar flow,
+  rho v = rho_F v_F, solved by 4 fixed-point passes on v = v_F (P_F/T_F) T/P). With the velocity inlet the bed
+  takes in more than Q_feed by about the pressure-drop fraction (a carbon bed with 0.15 mm particles: 5 % over
+  40 s); with 'molar' it takes exactly Q_feed (1.00000). Same face in the rhs, the post-processing (n_in) and
+  the C core; case files, the report and the server and browser input checks carry it; the Haghpanah preset
+  sets 'velocity'. --verify 168 -> 170 (unknown inletBC rejected; molar face flow = feed).
+- **Validation, published results only**: How to has "How the engine was checked" (Ward & Pini 2022, Nguyen et
+  al. 2022, Vysyaraju et al. 2024, Zafanelli et al. 2023: loading error, outlet NRMSE, temperature RMSE). The
+  digitised data are not distributed (copyright not cleared, no decision taken); the same statement is in
+  validation/README.md, VALIDATION.md (and its generator), the repo README and the wiki (Limitations).
+- **Documentation for v6** (README, wiki, How to): Windows is the only desktop download (Linux and macOS use the
+  web version; the v5 Linux build stays on its release); Using the App gains Basic and Advanced, automatic run
+  length, the results tiles with captured by t5, Solver checks, Front / Full, time play, min/g, this session's
+  runs and the report summary; The Model gains the thermal modes, D_m modes, the corrected Edwards-Richardson
+  form, the inlet option, the mass-balance quadrature, the Python stall rescue, 170 checks, the 40-cell default
+  and the grid-ripple numbers; Adsorbent Presets gains the validation case, page defaults for borrowed values and
+  the gas-change warning; Isotherm Models gains the Basic list, kJ/mol and b at T_ref; Troubleshooting gains
+  grid ripple, the Front view and the PowerShell form of BT_ENGINE. The How to input notes no longer name the
+  old "Thermal & Transport" card. Mass balance tab: "mole balance error".
+- **Default grid 40 cells (was 30)**, both modes (page, desktop server and browser engine defaults). A sharp front
+  narrower than a cell gives the outlet flow a small ripple before breakthrough, one wiggle per cell crossed
+  (13X default case: 0.88 % at 30 cells, 0.30 % at 60, 0.05 % at 100; the same with the bed held isothermal, so not
+  thermal). Skarstrom shows the same at 30 cells on Nguyen 2022 (0.022 % vs the app's 0.030 %, same period).
+  A run at 40 cells still takes about a second.
+  The N_grid hint, How to (feed list and a "Grid ripple" paragraph) and the report's outlet-flow note say 40 and
+  explain the ripple.
+- **Checklist round 2**: ui_checks gains 27 checks (3.10, 5.20, 10.10, 13.50-13.57, 17.50-17.64; 12.23 now matches the
+  Windows path), 140 in all; checks_windows.txt marks stress-covered items [S], obsolete ones [-] and the visual ones
+  "LOOK", leaving the build, exe, update panel, local-data and old-case items for a person. Validation upload: a
+  toast now names skipped or suspect rows (e.g. "3 row(s) had an unreadable time value and were skipped"), not
+  only the Logs tab.
+- **Basic for materials chemists**: (1) Basic always offers Langmuir, DSL, Sips, DSLF, Toth and Henry; Sips, DSLF
+  or Toth on an extended-Langmuir preset switches the mixing rule to IAST with a toast. (2) Energies in J/mol or
+  kJ/mol (display only, stored J/mol; bounds scale), loadings labelled mol/kg = mmol/g, and "b at a reference
+  temperature" fills b0 = b(T_ref) exp(dE/RT_ref). (3) Inner-diameter box beside r_in; the mass of adsorbent is
+  editable and sets rho_s; a note that the default column is the 200 g 13X column and lab columns run at 5-50
+  SCCM. (4) Breakthrough tile, report summary and session list give the amount captured by t5 (mmol/g, share of
+  q*); charts can plot time per gram (min/g). Basic starts isothermal (no heat-transfer data needed), Advanced
+  keeps non-isothermal; the temperature tile and report say when a run is isothermal. Fixed: the X-axis switch
+  cleared the Front/Full marking; the report summary said "CO2" whatever the gas. ui_checks 17.42-17.44.
+- **Local stress round 2 (Windows, 15 workers)**: engine C 137/137, Basic UI 73/73, Advanced UI 56/56. Python
+  engine 136/137: sweep/haghpanah/des/adiabatic/N60 takes 264-278 s even run alone and passed the 300 s case
+  limit with 15 workers sharing the CPU; the Python engine now gets 900 s per case (C keeps 300 s).
+  autochecks/ui_checks.py stopped at "server did not come up in 90 s": it redirected the server's output to a file
+  without PYTHONUNBUFFERED, so on Windows the "Open http://..." line sat in the buffer. It now sets
+  PYTHONUNBUFFERED and BT_NO_BROWSER, writes server.log into its run folder and shows its tail on failure;
+  bt_server flushes that line itself.
+- **Stress server stays up**: the local Windows run lost every case after adv/isotherm/DSBET. Its solve took
+  1.1 s, but the page sent no heartbeat for an hour (PC asleep), so bt_server's auto-exit closed it and the next
+  29 cases hit a refused connection. The stress server now runs with BT_NO_AUTOEXIT=1, and each worker checks its
+  server before every case and starts a new one if it does not answer.
+- **This session's runs**: every completed run is listed on the Case library tab (inputs and summary: t5, t50,
+  peak or lowest T, mole balance errors, run length), named from the inputs as
+  preset_mode_yF_QF_T_P_thermal_N_HHMM. Kept in sessionStorage, so the browser erases it when the tab closes;
+  curves are not stored (Re-run solves again). The same inputs again move the entry to the top. Keep copies the
+  inputs to the Case library; Save Case uses the same name when the name box is empty. PRIVACY, wiki and How to
+  say so. ui_checks 17.41.
+- **Validation upload, time column**: a file with no time header (e.g. sample, y_out, T_C) was read with y_out as
+  time, because short names ("t") matched any header containing the letter. Short names now match the header's
+  first word only, temperature headers are never taken as time, and such a file gets the "Could not find a time
+  column" message.
+- **Narrow screens**: below 760 px the header tools wrap onto their own centred row; at 390 and 600 px the page no
+  longer scrolls sideways (it was 718 px wide).
+- **Preset edited**: changing an isotherm value of a preset sets the picker to Custom and the yellow note reads
+  "Edited from the X preset." instead of keeping the preset's own text.
+- **Checks automated**: autochecks/ui_checks.py runs 110 items of checks_windows/linux.txt in Chromium (marked
+  [A]) and writes Y/N with a note into a copy; run.sh/run.bat --ui. Out-of-date items fixed (AC t_run warning,
+  CALF-20 stays Competitive, tour counts 17/18, mole balance error under 0.1 % at N 30).
+- **Stress suite in parallel**: stress/ runs on N-1 workers with a tqdm progress bar (detail in run.log and
+  worker_<k>.log), a per-case timeout that replaces a hung worker, and new UI cases for the tour, time play, chart
+  view, report summary, stale results, Basic logs, gas warning, molar inlet and automatic run length.
+- **Last desktop release**: 2026.09v6 is the final PyInstaller build (README, wiki Limitations, v7 plan); v7 moves
+  to a hosted API behind the web interface and keeps v6's field names for two components.
+- **Tour, both modes**: steps carry their mode (Advanced only: mixing rule, reality check; Basic only: "Also used")
+  and Basic wording where it differs (run length is automatic; mass transfer is Macropore or Constant k). New
+  steps: Basic or Advanced, gas pair (changing a gas keeps the preset's isotherms), thermal mode, Checks, and
+  after a run the result tiles and the chart view. The run-length step no longer describes the old fixed
+  4-6x band. Steps whose target is absent are skipped and counted out (17 / 18 steps before a run, 19 / 20 after).
+- **Time play** (static/js/15-timeplay.js): a slider, Play (1x, 2x, 4x) and Reset under the chart toggles draw
+  every result chart up to time t with a cursor, and read out y1, y2, T at the outlet and the last-cell loading
+  at t. Both modes. Bed-profile animation (part 2) is planned for v7 (archive/v7-wip/README.md).
+- **Report summary** (both modes, before section 1): what was run in one sentence; t5 (bed clearing for
+  desorption), t50, t_bt, loadings against q* at feed (removed vs initial loading for desorption), temperature
+  extreme, run length and whether it was automatic, mole balance errors, solver; where each material input came
+  from (the preset's source, 13X defaults, or entered); and the model-prediction note.
+- **Basic logs**: the Logs tab lists what each run did (input check, run, feed, run length and extensions,
+  result, mole balance error, warnings and errors); "show every solver message" gives the full log; the server
+  process log is Advanced only. Result line: "Mole balance error" (was "Mole conservation").
+- **Citations** (references.json, the one source for app, report and wiki): all 27 DOIs resolve to the cited
+  paper (Crossref, 2026-12-13), none retracted (SciPy 1.0 carries an author correction); Leva & Grummer (1948)
+  gains its DOI 10.1021/ie50459a012; "used for" notes updated for v6 (Ruthven Eq. 8.10 / 8.13 in the run length,
+  Haghpanah Table 2 velocity inlet and Table 3 defaults, carbon / Mg-MOF-74 / UTSA-16 borrowed values, CVODE
+  stall handling). make_refs.py regenerated 00-references.js, wiki/References.md, bt.html, publish-wiki.sh.
+- **Basic mode, nothing oversold** (review of every Basic screen):
+  - Changing a gas after picking a preset kept the preset's isotherms silently (CH4 on the 13X preset ran CO2
+    adsorption under the name CH4). Checks now warn until that component's isotherm is edited.
+  - Presets that borrow bed, particle or heat-transfer values (Mg-MOF-74, UTSA-16: isotherms only; carbon:
+    some values) say so in a visible line under the preset, not only in the collapsed citation note.
+  - "Load validated preset" -> "Load a literature preset"; the preset hint and the tour say "published".
+  - "Can I trust this run?" -> "Solver checks", with the line "A model prediction from these inputs: check it
+    against measured breakthrough data before using it for design."
+  - The outlet-cell check is scaled by the feed loading: a cleaned bed read 12 % (two tiny numbers).
+  - Mass balance cards say "Simulated" (were "Measured"), describe the adsorbed-phase loading and say the check
+    is against the run's own isotherm inputs; the beta note no longer calls breakthrough time "reliable".
+  - A run-length warning from the hidden t_run box no longer counts in Basic (automatic run length).
+  - Charts open on the front ("Show: Front | Full run" beside the x-axis toggle, with the window stated): the
+    run continues to 0.01 % for the loadings, which put a 13X desorption front in the first 3 % of the axis.
+  - How-to: desorption text updated for the automatic run length; status bar shows the elapsed time of runs
+    shorter than a second.
+- **Python engine stall rescue**: a CVODE run whose rhs calls advance less than 0.1 % of the run over 20 000
+  calls is stopped and re-run from t = 0 with the BDF order capped at 3, then 2, before the LSODA/BDF
+  fallbacks (solver['order_capped_at_s'] records it, as on the C engine). Beds with a very small pressure drop
+  per cell (< 1e-6 of P) could crawl for 20+ min: a CALF-20 case at 8.6 bar and 76 C now takes 20 s (stall
+  caught, then 2.2 s at order 3); a carbon case that needs order 5 (4-11 s) still gets it, which is why the
+  order is not capped up front. The C engine already survives these through CVODE's stability-limit detection.
+- **Stress suite**: the engine sweep doubles a run (up to twice) that has not reached its end state, as the
+  app does; CALF-20 adiabatic adsorption holds a 55.6 C plateau at 93 % of the feed until its thermal wave
+  leaves (5-8x t_bt) and reaches the feed by 10-12x.
+- **Diagnostics**: the "peak |velocity|" log line and the solver-failure note give the peak as a multiple of
+  v0 (they said m/s; a 51.6 there was 51.6 x v0, the start-up surge).
+- **Case files and results**: loading a case keeps its t_run (the mode switch reset it to 11922 / 250370 s);
+  a run whose inputs changed afterwards is marked stale (banner, dimmed tiles) and Save Case then stores the
+  inputs only; loading a case without results clears the old experimental-data overlay; "Automatic run
+  length" and "Same k" are saved and restored. Cancel does nothing when no run is going; a cancelled or failed
+  automatic extension keeps the last completed run on screen; leaving the Haghpanah preset resets t_run.
+- **Adsorbed-phase loading, q_solid (ABI 18)**: mass-balance dicts carry q_solid, the change of the solid
+  inventory only. q_bt (moles accumulated / adsorbent mass) also counts the gas held in the bed voids, which
+  read 0.005 mol/kg on 13X and up to 1 % of the swing on the carbon; tiles and the equilibrium-agreement rows
+  now use q_solid, and the Results card lists both.
+- **Desorption suggestion in Advanced** uses the same estimate (band 0.75-1.25x of it) instead of a fixed 8-12x
+  t_bt, which ended the 13X desorption with 1.7 of 4.3 mol/kg CO2 still on the bed. Adsorption stays 4-6x.
+  Switching mode sets t_run to the band's middle.
+- **Fixed: CO2/He (and Ar, Kr) could not run.** The noble-gas component is a zero-capacity SSL (qs = 0), and the
+  page, the server and the browser engine's input checks all rejected qs = 0; parameters of a noble-gas
+  component are no longer range-checked.
+- **Loading tiles are judged at feed conditions** (feed y, P, T). Desorption: the CO2 tile shows how much
+  left the bed ("CO2 removed") against the initial loading, q1* at feed; the gas-2 tile shows its final
+  loading against pure gas 2 at feed P and T. A loading above the feed-condition value (bed ended cooler than
+  the feed) is chipped "above feed equilibrium" instead of "well short". A cleaned bed that reads a hair below
+  zero from the outlet-flux integral shows 0.
+- `--verify` 144 -> 168 checks, both engines (D_m modes, Haghpanah mass balance < 0.05 % at N 30,
+  Edwards-Richardson limits, constant k per component, exact isosteric heat).
+
+Interface:
+- **Seven colour palettes** with a picker beside the light/dark toggle, kept between sessions: Ink and
+  Indigo (default), High-Contrast Crisp, Process Control, Academic Monograph, Precision Slate, Green and
+  Gold (the v5 scheme) and **Accessible** (colour-blind safe series chosen under protan/deutan/tritan
+  simulation, AAA text, every series with its own line style and marker so charts read in greyscale).
+  Layered contrast targets for cards, sub-panels, input wells, dividers and selected states.
+- Reports and chart exports use the selected palette's light colours on white.
+- Measured thermocouple columns T1..T4 are drawn in their own probe's colour; the custom probe has its own.
+- Credits name the C engine's bundled runtimes (SUNDIALS, Zig runtime, wasi-libc, mingw-w64 start-up);
+  licence text: MIT for the software, CC BY 4.0 for the documentation.
+
 ## 2026.09v5
 
 Gates and numbers for every step (`c_pipe_p1`..`c_pipe_p7`, `w_1`..`w_7`) are in `tests/CHECKPOINTS.md`.

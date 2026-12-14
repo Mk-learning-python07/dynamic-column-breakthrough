@@ -46,7 +46,7 @@ seven sizes. Run
 `ie4uinit.exe -show`, or copy the file to a new name to confirm. A fresh
 download never shows this.
 
-## Both platforms
+## Desktop app
 
 **"This app is open in N tabs."**
 Information, not a fault. Opening the address again by hand gives you another
@@ -72,7 +72,6 @@ Read the log. It is written to `logs/app.log`:
 | Build | Log location |
 |---|---|
 | Windows | next to the `.exe`, falling back to `%LOCALAPPDATA%\BreakthroughSimulator\logs` |
-| Linux | in the extracted folder, beside `run-breakthrough-simulator.sh`, falling back to `~/.local/state/BreakthroughSimulator` |
 
 The first line of every run records the exact environment — Python, NumPy,
 SciPy, scikit-sundae, BLAS, the thread limits and the engine (`engine=C`) — and
@@ -98,8 +97,9 @@ change the model by hand the pre-flight check refuses the run and names the two
 ways out.
 
 **A run took many minutes or stopped early.**
-Solver robustness was improved again in `2026.09v5`, and the engine is 7–31×
-faster; please update to the latest release.
+Solver robustness was improved in `2026.09v5` (a compiled engine, 7–31× faster)
+and again in `2026.09v6` (stall detection on the Python engine); please update to
+the latest release.
 
 **"Low pressure drop" or "Very low pressure drop".**
 The pressure drop between neighbouring grid cells is below what the solver can
@@ -123,12 +123,20 @@ the solution was further off than that, so treat the run with suspicion and
 try a finer grid or check the inputs.
 
 **The breakthrough is a vertical line against the left-hand axis.**
-The run is correct; the simulated time window is simply too long. A weakly adsorbing bed saturates far
-sooner than a strong one: Activated Carbon at 0.24 bar CO₂ reaches equilibrium
-breakthrough in about 30 s against Zeolite 13X's 150 s, so the 12000 s default
-squeezes the whole front into the first fraction of a percent of the axis. The
-suggestion under $`t_{run}`$ gives the range worth using, and now also warns when
-the value is more than 100× the equilibrium breakthrough time.
+The run is correct; the simulated time window is long compared with the front.
+Charts open on **Front**, which shows the run up to just after the outlet
+settles; **Full run** shows all of it. With **Automatic run length** (always on in
+Basic, a box in Advanced) the run continues until the outlet is within 0.01 % of
+the feed and the temperatures have settled, which can be many times the
+breakthrough time. With a fixed $`t_{run}`$, the suggestion under it gives the
+range worth using and warns above 100× the equilibrium breakthrough time.
+
+**The outlet flow ripples before breakthrough.**
+A small regular ripple, one wiggle per grid cell the front crosses, comes from
+the grid, not from the column: a sharp front is narrower than one cell, so each
+cell takes up the adsorbate in turn. It is most visible on steep isotherms
+(13X, CALF-20) and shrinks as $`N_{grid}`$ rises (default 40); see
+[The Model](The-Model#numerics).
 
 **"This run was finished by the FALLBACK solver."**
 Only with the Python engine (`BT_ENGINE=py`, desktop app); the default C engine
@@ -158,8 +166,10 @@ The C engine's CVODE, with its restart at a lower order, could not complete the
 run (with `BT_ENGINE=py`, all three of the Python engine's integrators refused
 it). If the message ends with a *low pressure drop* note, that is the cause;
 change the inputs it names. Otherwise, in the desktop app, the Python engine is
-worth one try: start the app with `BT_ENGINE=py` set (Windows: `set
-BT_ENGINE=py` in a command window, then start the `.exe` from it). The response carries the full run configuration — isotherm models and basis,
+worth one try: start the app with `BT_ENGINE=py` set (Command Prompt: `set
+BT_ENGINE=py`, then start the `.exe` from that window; PowerShell:
+`$env:BT_ENGINE="py"; .\BreakthroughSimulator-windows.exe`, since `set` does not
+set an environment variable in PowerShell). The response carries the full run configuration — isotherm models and basis,
 heat-of-adsorption mode, mass-transfer mode, momentum equation, gas pair, feed
 condition — and the same line is written to the log as `[simulate] config --`.
 Quote it when reporting the problem; the preset name alone does not identify a
@@ -192,50 +202,11 @@ address it used is printed at startup and written to the log. `BT_PORT` and
 after the last tab closes: 20 s of grace in case the tab was only reloading,
 then shutdown with a 10 s hard limit (`BT_EXIT_GRACE`, `BT_SHUTDOWN_LIMIT`).
 
-## Linux
+## Linux and macOS
 
-**`./run-breakthrough-simulator.sh: Permission denied`.**
-The executable bit was lost — usually by copying through Windows, a zip tool or
-a network share. `bash run-breakthrough-simulator.sh` works regardless, or
-restore it: `chmod +x run-breakthrough-simulator.sh install.sh
-BreakthroughSimulator/BreakthroughSimulator`.
-
-**`bad interpreter: /usr/bin/env bash^M`.**
-Windows line endings in the script, not a missing interpreter. `sed -i 's/\r$//'
-run-breakthrough-simulator.sh`.
-
-**`GLIBC_2.XX not found`.**
-The Linux build needs glibc 2.28 or newer: Ubuntu 20.04, Debian 10,
-RHEL / Rocky / AlmaLinux 8, Fedora 29 and later. `ldd --version` shows yours.
-On an older distribution, use the web version.
-
-**Nothing happens, or the binary is not found.**
-The download is a folder, not a single file. The launcher needs
-`BreakthroughSimulator/_internal/` beside it, so extract the whole archive and
-keep the layout intact. Running the inner binary directly also works.
-
-**The application-menu entry does nothing.**
-`install.sh` writes absolute paths into the menu entry, so the entry breaks if
-the folder moves or was in a temporary location. Re-run `./install.sh` from the
-folder's current location. It refuses `/tmp` outright — use
-`./install.sh --copy-to "$HOME/Applications"` to relocate first. Remove an old
-entry with `./install.sh --uninstall`, or `--uninstall --purge` to delete the
-folder and logs too.
-
-**Upgrading from an earlier version.**
-Close the app, extract the new tarball and run its `install.sh`, with the same
-`--copy-to` destination if you used one. The previous installation — located
-through the menu entry, or already at the destination — is removed after a
-prompt (`--yes` skips it), so no files from the old version are left behind.
-Run logs are kept. A folder at the destination that is not an installation is
-never deleted; `install.sh` stops and says so.
-
-**The server starts but no browser opens.**
-The app looks for `$BROWSER`, then `xdg-open`, `gio`, `gnome-open`, `kde-open`,
-`x-www-browser`, and the common browsers by name. Install `xdg-utils` or set
-`$BROWSER` if none is present. Either way, open the address printed at startup
-yourself — `http://127.0.0.1:8000` unless that port was taken. The `[browser]` lines in the log say
-which opener was tried and how it failed.
+2026.09v6 has no Linux or macOS download: use the
+[web version](https://mk-learning-python07.github.io/dynamic-column-breakthrough/), which runs the same engine.
+The 2026.09v5 Linux build remains on its release page.
 
 ## Verifying your download
 
@@ -243,13 +214,11 @@ Every release ships a `SHA256SUMS` file. Check the file you received against it
 before running:
 
 ```
-certutil -hashfile BreakthroughSimulator-windows.exe SHA256      Windows
-sha256sum -c SHA256SUMS --ignore-missing                         Linux
+certutil -hashfile BreakthroughSimulator-windows.exe SHA256
 ```
 
 Compare the result with the line for your file in `SHA256SUMS`. They must match
 exactly. If they do not, the file is not the one that was published — delete it.
 
-Each release also ships `requirements-lock.txt` (Windows) and
-`requirements-lock-linux.txt`, the exact library versions each build was made
-from.
+Each release also ships `requirements-lock.txt`, the exact library versions the
+Windows build was made from.

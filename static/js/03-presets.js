@@ -99,6 +99,7 @@ const PRESETS = {
       rho_s: 1138,
       Cp_s: 880,
       Cp_gas: 30.323,
+      epsilon: 0.52,
       epsilon_p: 0.46,
       r_p: 1.9,
       tort: 2.2
@@ -163,6 +164,55 @@ const PRESETS = {
       h_in: 6.963,
       h_out: 14
     }
+  },
+  // Validation case (validation/data/haghpanah2013/): the paper's adiabatic breakthrough, section 5 / Fig. 4.
+  // Unlike the material presets it also sets the operating point, the column and the model options.
+  haghpanah2013_13x: {
+    label: "Zeolite 13X - Haghpanah 2013 adiabatic breakthrough",
+    isothermMode: "competitive",
+    gasA: "CO2",
+    gasB: "N2",
+    basis: "concM3",
+    refs: ["M01"],
+    get citation() { return refText(this.refs); },
+    modelA: "DSL",
+    paramsA: {
+      qsb: 3.09,
+      b0: 8.65e-7,
+      dHb: -36641.21,
+      qsd: 2.54,
+      d0: 2.63e-8,
+      dHd: -35690.66
+    },
+    modelB: "SSL",
+    paramsB: {
+      qs: 5.84,
+      b0: 2.5e-6,
+      dH: -15800
+    },
+    matProps: {
+      rho_s: 1130,
+      Cp_s: 1070,
+      Cp_gas: 30.7,
+      epsilon: 0.37,
+      epsilon_p: 0.35,
+      r_p: 1.0,
+      tort: 3.0,
+      mu: 1.72e-5,
+      k_z: 0.09,
+      h_in: 8.6,
+      h_out: 2.5
+    },
+    operating: {
+      y_Feed: 0.15, T_Feed: 25, P_Feed: 1.0, T_ambient: 25, v0_input: 1.0, t_run: 5000, N_grid: 100,
+      L_column: 1.0, r_in: 0.1445, r_out: 0.162, rho_w: 7800, Cp_w: 502, k_w: 16
+    },
+    flowInputMode: "v0",
+    thermalMode: "adiabatic",
+    inletBC: "velocity",
+    dispModel: "r76",
+    ergunInertial: false,
+    dm: { mode: "custom", value: "1.6e-5" }
   }
 };
 
@@ -198,8 +248,12 @@ let compState = {
  * Outputs:
  *   void - rebuilds <option> lists of both model selects
  */
+// Basic offers the models chemists fit; a non-Langmuir pick switches the mixing rule to IAST.
+const BASIC_MODELS = [ "SSL", "DSL", "SSLF", "DSLF", "TOTH", "LINEAR" ];
+const isBasicUi = () => document.body.classList.contains("ui-basic");
 function populateModelSelects() {
-  const allowedModels = isothermMode === "competitive" ? [ "SSL", "DSL" ] : Object.keys(MODELS);
+  let allowedModels = isBasicUi() ? BASIC_MODELS.slice() : isothermMode === "competitive" ? [ "SSL", "DSL" ] : Object.keys(MODELS);
+  if (isBasicUi()) [ 1, 2 ].forEach(i => { const m = compState[i] && compState[i].model; if (m && !allowedModels.includes(m)) allowedModels.push(m); });
   [ "modelSel1", "modelSel2" ].forEach(id => {
     const sel = document.getElementById(id);
     const keep = sel.value;
@@ -242,11 +296,13 @@ const BLEND_HEAT_MODELS = new Set([ "DSL", "DSLF", "DSBET" ]);
  *
  * Inputs:
  *   model : string - MODELS key
- *   mode  : string - Heat mode: auto | const | linearQ
+ *   mode  : string - Heat mode: auto | isosteric | const | linearQ
  * Outputs:
  *   ok : boolean - Whether the model supports this heat mode
  */
+const EXACT_HEAT_MODELS = new Set([ "DSL", "DSLF" ]);
 function heatModeAllowed(model, mode) {
+  if (mode === "isosteric") return EXACT_HEAT_MODELS.has(model);
   return mode !== "auto" || BLEND_HEAT_MODELS.has(model);
 }
 
@@ -304,6 +360,34 @@ function affUnitLabel(basis, n) {
  * Outputs:
  *   void - rewrites #paramFields{idx}, may set compState[idx].heatCfg
  */
+let energyUnit = (() => { try { return localStorage.getItem("bt_energy_unit") === "kJ" ? "kJ" : "J"; } catch (e) { return "J"; } })();
+const eScale = () => energyUnit === "kJ" ? 1000 : 1;
+const eShow = v => energyUnit === "kJ" && isFinite(v) ? String(parseFloat((v / 1000).toPrecision(10))) : String(v);
+const eRead = el => parseFloat(el.value) * (parseFloat(el.dataset.escale) || 1);
+
+/** Display energies (ΔU, ΔH, heat slope and intercept) in J/mol or kJ/mol; stored values stay in J/mol. */
+function setEnergyUnit(u) {
+  energyUnit = u === "kJ" ? "kJ" : "J";
+  try { localStorage.setItem("bt_energy_unit", energyUnit); } catch (e) {}
+  [ 1, 2 ].forEach(renderParamFields);
+}
+
+/** b at a reference temperature -> b0 of b(T) = b0 exp(-ΔU/RT), same basis and units, using the energy entered beside it. */
+function applyBref(idx, affKey, eKey) {
+  const st = compState[idx];
+  const bref = parseFloat(document.getElementById(`bref${idx}_${affKey}`).value);
+  const TrC = parseFloat(document.getElementById(`brefT${idx}`).value);
+  const dE = st.params[eKey];
+  if (!(bref > 0) || !isFinite(TrC) || !isFinite(dE)) { showToast("Enter b at T_ref (above 0), T_ref and the energy first", "err"); return; }
+  st.params[affKey] = parseFloat((bref * Math.exp(dE / (R_gas * (TrC + T_std)))).toPrecision(6));
+  if (window.isoSource) window.isoSource["edited" + idx] = true;
+  markPresetCustom();
+  renderParamFields(idx);
+  updateMTCPreview();
+  updateTrunSuggestionDebounced();
+  showToast(`Component ${idx}: ${affKey} set from b at ${TrC} °C`);
+}
+
 function renderParamFields(idx) {
   const st = compState[idx];
   const schema = MODELS[st.model].schema;
@@ -313,7 +397,8 @@ function renderParamFields(idx) {
   const unitOpts = (isConcB ? [ [ "concM3", "mol/m³" ], [ "concL", "mol/L" ] ] : [ [ "bar", "bar" ], [ "kPa", "kPa" ] ])
     .map(([ v, l ]) => `<option value="${v}"${v === st.basis ? " selected" : ""}>${l}</option>`).join("");
   let html = `<div class="two-col basis-row"><div class="field"><label for="basisKind${idx}">Basis</label><select id="basisKind${idx}" onchange="onBasisPick(${idx},'kind')"><option value="p"${isConcB ? "" : " selected"}>Pressure</option><option value="c"${isConcB ? " selected" : ""}>Concentration</option></select></div>`
-    + `<div class="field"><label for="basisUnit${idx}">Units</label><select id="basisUnit${idx}" onchange="onBasisPick(${idx},'unit')">${unitOpts}</select></div></div>`
+    + `<div class="field"><label for="basisUnit${idx}">Units</label><select id="basisUnit${idx}" onchange="onBasisPick(${idx},'unit')">${unitOpts}</select></div>`
+    + `<div class="field"><label for="energyUnit${idx}">Energy</label><select id="energyUnit${idx}" onchange="setEnergyUnit(this.value)"><option value="J"${energyUnit === "J" ? " selected" : ""}>J/mol</option><option value="kJ"${energyUnit === "kJ" ? " selected" : ""}>kJ/mol</option></select></div></div>`
     + `<select id="basis${idx}" class="v5-orig" aria-hidden="true" tabindex="-1" onchange="onBasisChange(${idx})">${basisOptions}</select>`;
   html += '<div class="two-col">';
   const affFields = AFF_FIELDS[st.model] || [];
@@ -322,9 +407,24 @@ function renderParamFields(idx) {
     const affMatch = affFields.find(af => af.key === f.key);
     const unit = affMatch ? affUnitLabel(st.basis, affMatch.n) : f.unit;
     const flabel = /\\Delta H/.test(f.label) ? relabelHeat(f.label, st.basis) : f.label;
-    html += `<div class="field"><label for="p${idx}_${f.key}">${flabel} <span>[${unit}]</span></label><input type="number" id="p${idx}_${f.key}" value="${v}" step="any" oninput="onParamInput(${idx})"></div>`;
+    const isE = f.unit === "J/mol";
+    const shown = isE ? (energyUnit === "kJ" ? "kJ/mol" : "J/mol") : unit === "mol/kg" ? "mol/kg = mmol/g" : unit;
+    html += `<div class="field"><label for="p${idx}_${f.key}">${flabel} <span>[${shown}]</span></label><input type="number" id="p${idx}_${f.key}" value="${isE ? eShow(v) : v}"${isE ? ` data-escale="${eScale()}"` : ""} step="any" oninput="onParamInput(${idx})"></div>`;
   });
   html += "</div>";
+  const brefPairs = affFields.map(af => {
+    const i = schema.findIndex(f => f.key === af.key);
+    const e = schema.slice(i + 1).find(f => f.unit === "J/mol");
+    return i >= 0 && e ? [ af, e ] : null;
+  }).filter(Boolean);
+  if (brefPairs.length) {
+    const lab = f => `\\(${f.key.replace(/0$/, "")}\\)`;
+    html += `<details class="bref"><summary>Have \\(b\\) at a reference temperature instead of \\(b_0\\)?</summary>
+      <div class="tip">Many papers give the affinity at one temperature with a heat of adsorption. Enter it in the units above (${affUnitLabel(st.basis, 1)} for a single-site term); \\(b_0 = b(T_{ref})\\,e^{\\Delta E/RT_{ref}}\\) is filled in with the energy entered beside it (\\(\\Delta E\\) = \\(\\Delta H\\) or \\(\\Delta U\\), as labelled), so that \\(b(T) = b_0 e^{-\\Delta E/RT}\\).</div>
+      <div class="two-col"><div class="field"><label for="brefT${idx}">\\(T_{ref}\\) <span>[°C]</span></label><input type="number" id="brefT${idx}" value="25" step="any"></div><span></span>
+      ${brefPairs.map(([ af, e ]) => `<div class="field"><label for="bref${idx}_${af.key}">${lab(schema.find(f => f.key === af.key))} at \\(T_{ref}\\)</label><div class="v5-ubox"><input type="number" id="bref${idx}_${af.key}" step="any" placeholder="value at T_ref"><button type="button" class="btn secondary" onclick="applyBref(${idx},'${af.key}','${e.key}')">Set ${af.key}</button></div></div>`).join("")}</div>
+    </details>`;
+  }
   let hc = st.heatCfg || { mode: "auto" };
 
 
@@ -335,32 +435,36 @@ function renderParamFields(idx) {
     st.heatCfg = hc;
   }
   const allowBlend = BLEND_HEAT_MODELS.has(st.model);
-  const isConst = hc.mode === "const", isLinQ = hc.mode === "linearQ";
+  const isConst = hc.mode === "const", isLinQ = hc.mode === "linearQ", isIso = hc.mode === "isosteric";
   const H = heatSym(st.basis);
   const blendName = st.model === "DSBET" ? "From isotherm (Clausius-Clapeyron)" : `From isotherm (site-energy blend)`;
-  const heatOpts = (allowBlend ? [ [ "auto", blendName ] ] : []).concat([ [ "linearQ", "Linear in q*" ], [ "const", "Constant" ] ])
-    .map(([ v, l ]) => `<option value="${v}"${(v === "auto" ? !isConst && !isLinQ : v === hc.mode) ? " selected" : ""}>${l}</option>`).join("");
+  const heatOpts = (allowBlend ? [ [ "auto", blendName ] ] : [])
+    .concat(EXACT_HEAT_MODELS.has(st.model) ? [ [ "isosteric", "From isotherm (exact isosteric)" ] ] : [])
+    .concat([ [ "linearQ", "Linear in q*" ], [ "const", "Constant" ] ])
+    .map(([ v, l ]) => `<option value="${v}"${(v === "auto" ? !isConst && !isLinQ && !isIso : v === hc.mode) ? " selected" : ""}>${l}</option>`).join("");
   const blendNote = allowBlend
-    ? (!isConst && !isLinQ
+    ? (isIso
+        ? `<div class="tip">Exact isosteric heat of this isotherm, \\(\\Delta H = RT^2(\\partial q/\\partial T)_P/[P(\\partial q/\\partial P)_T]\\), at this component's partial pressure \\(y_iP\\) in each cell: each site weighted by \\(q_{s,k}\\theta_k(1-\\theta_k)\\), so a nearly full site contributes little, and on a concentration basis \\(\\Delta ${H}_k - n_kRT\\) per site. It is the heat the isotherm itself implies; the blend above is the simpler occupancy average. Both are only as good as the site energies (the <b>How to use</b> tab compares them).</div>`
+        : !isConst && !isLinQ
         ? (st.model === "DSBET"
             ? `<div class="tip">Taken from the isotherm by Clausius-Clapeyron, \\(\\Delta H = RT^2(\\partial q/\\partial T)_P/[P(\\partial q/\\partial P)_T]\\), so all four constants act - the multilayer terms \\(b_L\\) and \\(d_L\\) shape the heat as strongly as the monolayer ones once \\(b_LP\\) is appreciable. The result varies with pressure and loading. Correct only if the fitted constants carry real energy information.</div>`
-            : `<div class="tip">Occupancy-weighted blend of the two site energies \\(\\Delta ${H}_b\\) and \\(\\Delta ${H}_d\\) entered above. Correct only if those are calorimetric energies; parameters fitted to reproduce loading alone carry no heat information, so prefer Constant or Linear in \\(q^*\\) with a measured value.</div>`)
+            : `<div class="tip">Occupancy-weighted blend of the two site energies \\(\\Delta ${H}_b\\) and \\(\\Delta ${H}_d\\) entered above. Each site is weighted by its loading at this component's partial pressure \\(y_iP\\) in each cell (the <b>How to use</b> tab explains why). Correct only if those are calorimetric energies; parameters fitted to reproduce loading alone carry no heat information, so prefer Constant or Linear in \\(q^*\\) with a measured value.</div>`)
         : "")
     : `<div class="tip">${MODELS[st.model] ? MODELS[st.model].label : st.model} carries a single site energy, so there is no occupancy blend to form. Enter a constant, or a linear correlation in \\(q^*\\).</div>`;
-  const basisNote = H === "U" && allowBlend && !isConst && !isLinQ
+  const basisNote = H === "U" && allowBlend && !isConst && !isLinQ && !isIso
     ? `<div class="tip">On a concentration basis the site energies above are internal energies \\(\\Delta U\\) that set \\(b(T)\\); this blend passes them to the energy balance unchanged. Enter a measured \\(\\Delta H\\) under Constant or Linear in \\(q^*\\) if the difference matters.</div>`
     : "";
   html += `<div class="separator"></div>
     <div class="field heat-field"><div class="subh" id="heatModeLabel${idx}">Heat of adsorption, \\(\\Delta H\\)</div>
       <div class="field"><label for="heatModeSel${idx}">Mode</label><select id="heatModeSel${idx}" onchange="setHeatMode(${idx},this.value)">${heatOpts}</select></div>
       <div id="heatConstField${idx}" class="field" style="display:${isConst ? "block" : "none"}">
-        <label for="heatConstVal${idx}">\\(\\Delta H\\) <span>[J/mol]</span></label>
-        <input type="number" id="heatConstVal${idx}" value="${hc.value ?? -30000}" step="100" oninput="onHeatParamInput(${idx})">
+        <label for="heatConstVal${idx}">\\(\\Delta H\\) <span>[${energyUnit === "kJ" ? "kJ/mol" : "J/mol"}]</span></label>
+        <input type="number" id="heatConstVal${idx}" value="${eShow(hc.value ?? -30000)}" data-escale="${eScale()}" step="any" oninput="onHeatParamInput(${idx})">
         <div class="tip">A single fixed value, independent of loading. Negative for exothermic adsorption. Appropriate for a weakly adsorbed component whose heat of adsorption varies little with coverage over the run.</div>
       </div>
       <div id="heatLinQField${idx}" class="two-col" style="display:${isLinQ ? "grid" : "none"}">
-        <div class="field"><label for="heatLinM${idx}">slope \\(m\\) <span>[J/mol per mol/kg]</span></label><input type="number" id="heatLinM${idx}" value="${hc.m ?? 0}" step="10" oninput="onHeatParamInput(${idx})"></div>
-        <div class="field"><label for="heatLinC${idx}">intercept \\(c\\) <span>[J/mol]</span></label><input type="number" id="heatLinC${idx}" value="${hc.c ?? -30000}" step="100" oninput="onHeatParamInput(${idx})"></div>
+        <div class="field"><label for="heatLinM${idx}">slope \\(m\\) <span>[${energyUnit === "kJ" ? "kJ/mol" : "J/mol"} per mol/kg]</span></label><input type="number" id="heatLinM${idx}" value="${eShow(hc.m ?? 0)}" data-escale="${eScale()}" step="any" oninput="onHeatParamInput(${idx})"></div>
+        <div class="field"><label for="heatLinC${idx}">intercept \\(c\\) <span>[${energyUnit === "kJ" ? "kJ/mol" : "J/mol"}]</span></label><input type="number" id="heatLinC${idx}" value="${eShow(hc.c ?? -30000)}" data-escale="${eScale()}" step="any" oninput="onHeatParamInput(${idx})"></div>
       </div>
       ${isLinQ ? `<div class="heat-eq">\\(\\Delta H(q^*) = m\\,q^* + c\\)</div><div class="tip">Fitted to calorimetry or to multi-temperature isotherm data. Use it for a strongly adsorbed component whose heat of adsorption changes measurably as sites fill.</div>` : ""}
       ${blendNote}
@@ -388,7 +492,7 @@ function setHeatMode(idx, mode) {
     st.heatCfg.m = 0;
     st.heatCfg.c = -30000;
   }
-  document.getElementById("presetSel").value = "custom";
+  markPresetCustom();
   renderParamFields(idx);
 }
 
@@ -404,14 +508,14 @@ function onHeatParamInput(idx) {
   const st = compState[idx], hc = st.heatCfg;
   if (hc.mode === "const") {
     const el = document.getElementById("heatConstVal" + idx);
-    if (el) hc.value = parseFloat(el.value);
+    if (el) hc.value = eRead(el);
   }
   if (hc.mode === "linearQ") {
     const em = document.getElementById("heatLinM" + idx), ec = document.getElementById("heatLinC" + idx);
-    if (em) hc.m = parseFloat(em.value);
-    if (ec) hc.c = parseFloat(ec.value);
+    if (em) hc.m = eRead(em);
+    if (ec) hc.c = eRead(ec);
   }
-  document.getElementById("presetSel").value = "custom";
+  markPresetCustom();
 }
 
 /**
@@ -423,6 +527,7 @@ function onHeatParamInput(idx) {
  *   void - resets compState[idx], re-renders, refreshes MTC/t_run previews
  */
 function onModelChange(idx) {
+  if (window.isoSource) window.isoSource["edited" + idx] = true;
   const model = document.getElementById("modelSel" + idx).value;
   compState[idx].model = model;
   compState[idx].params = defaultParamsFor(model);
@@ -430,8 +535,14 @@ function onModelChange(idx) {
   compState[idx].heatCfg = BLEND_HEAT_MODELS.has(model)
     ? { mode: "auto" }
     : { mode: "const", value: -30000 };
-  document.getElementById("presetSel").value = "custom";
+  markPresetCustom();
   renderParamFields(idx);
+  if (isothermMode === "competitive" && model !== "SSL" && model !== "DSL") {
+    setIsothermMode("IAST", document.querySelector('#isothermModeTabs .mtc-tab[data-mode="IAST"]'));
+    const msg = `Mixing rule set to IAST: extended Langmuir handles only Langmuir and Dual-Site Langmuir, and component ${idx} now uses ${MODELS[model].label}.`;
+    if (typeof showToast === "function") showToast(msg);
+    if (typeof log === "function") log(msg, "info");
+  }
   updateMTCPreview();
   updateTrunSuggestionDebounced();
 }
@@ -482,7 +593,7 @@ function onBasisChange(idx) {
       + `converted. The energy constants are now read as `
       + `${isConc ? "internal energies, dU" : "enthalpies, dH"} - re-enter them on that basis.`, "warn");
   }
-  document.getElementById("presetSel").value = "custom";
+  markPresetCustom();
   renderParamFields(idx);
   updateMTCPreview();
   updateTrunSuggestionDebounced();
@@ -497,12 +608,13 @@ function onBasisChange(idx) {
  *   void - updates compState[idx].params, debounced previews
  */
 function onParamInput(idx) {
+  if (window.isoSource) window.isoSource["edited" + idx] = true;
   const schema = MODELS[compState[idx].model].schema;
   schema.forEach(f => {
     const el = document.getElementById(`p${idx}_${f.key}`);
-    if (el) compState[idx].params[f.key] = parseFloat(el.value);
+    if (el) compState[idx].params[f.key] = eRead(el);
   });
-  document.getElementById("presetSel").value = "custom";
+  markPresetCustom();
   updateMTCPreviewDebounced();
   updateTrunSuggestionDebounced();
 }
@@ -586,8 +698,64 @@ function resetToCustomBlank() {
  *   text : string - Citation for #citationBox
  */
 function presetCitation(pr) {
-  return pr.citation + (pr.matProps ? "" : " [No published physical or thermal properties for this material; this preset sets the isotherm only. Verify rho_s, Cp_s and the particle properties against your own material.]");
+  const gen = PRESET_MAT_KEYS.filter(k => !(pr.matProps && k in pr.matProps));
+  const names = { rho_s: "rho_s", Cp_s: "Cp_s", Cp_gas: "Cp_gas", epsilon: "bed voidage", epsilon_p: "particle porosity",
+                  r_p: "r_p", tort: "tortuosity", mu: "gas viscosity", k_z: "k_z", h_in: "h_in", h_out: "h_out" };
+  if (!gen.length) return pr.citation;
+  return pr.citation + (pr.matProps ? "" : " [No published physical or thermal properties for this material; this preset sets the isotherm only.]")
+    + ` [Not given by the source, so set to the default 13X pellet values (Haghpanah et al. 2013, Table 3): ${gen.map(k => names[k]).join(", ")}. `
+    + "Replace them with your own material's values where you have them.]";
 }
+
+/**
+ * One visible line under the preset when it borrows values the source does not give (the full list sits in
+ * the collapsed citation note, which Basic users rarely open).
+ *
+ * Inputs:
+ *   pr : object - PRESETS entry
+ * Outputs:
+ *   void - fills or hides #presetBorrowed
+ */
+function presetBorrowedNote(pr) {
+  let el = document.getElementById("presetBorrowed");
+  const box = document.getElementById("citationBox");
+  if (!el && box) {
+    el = document.createElement("div");
+    el.id = "presetBorrowed";
+    el.className = "preset-borrowed";
+    (box.closest(".field") || box.parentElement).appendChild(el);
+  }
+  if (!el) return;
+  const gen = PRESET_MAT_KEYS.filter(k => !(pr && pr.matProps && k in pr.matProps));
+  if (!pr || !gen.length || !pr.citation) { el.hidden = true; el.textContent = ""; return; }
+  el.hidden = false;
+  el.textContent = pr.matProps
+    ? `The source gives the isotherms and some bed values; ${gen.length} of ${PRESET_MAT_KEYS.length} bed and heat values are 13X defaults (see the note).`
+    : "The source gives the isotherms only: the bed, particle and heat-transfer values are 13X defaults, not this material's.";
+}
+
+/**
+ * Marks the case as edited away from its preset: the selector reads Custom, and the borrowed-values note (still
+ * true for the values that stayed) says which preset the case started from.
+ *
+ * Inputs:
+ *   none
+ * Outputs:
+ *   void - sets #presetSel to custom, updates #presetBorrowed
+ */
+function markPresetCustom() {
+  const sel = document.getElementById("presetSel");
+  if (!sel) return;
+  const was = sel.value;
+  sel.value = "custom";
+  const el = document.getElementById("presetBorrowed");
+  if (!el || el.hidden || was === "custom" || typeof PRESETS === "undefined" || !PRESETS[was]) return;
+  el.textContent = `Edited from the ${PRESETS[was].label.split(" - ")[0]} preset. ` + el.textContent;
+}
+
+/* Material inputs every preset sets: a value the preset does not give returns to the page default (13X pellet,
+ * Haghpanah 2013 Table 3) instead of keeping whatever the previously selected preset left there. */
+const PRESET_MAT_KEYS = [ "rho_s", "Cp_s", "Cp_gas", "epsilon", "epsilon_p", "r_p", "tort", "mu", "k_z", "h_in", "h_out" ];
 
 /**
  * Load a preset: set its isotherm mode first, then models, params, heat config,
@@ -641,20 +809,67 @@ function applyPreset(key) {
   renderParamFields(1);
   renderParamFields(2);
   setGasPair(pr.gasA, pr.gasB);
-  if (pr.matProps) {
-    for (const [id, val] of Object.entries(pr.matProps)) {
+  // The isotherm parameters belong to these gases; a gas changed later keeps them (advisoryProblems warns).
+  window.isoSource = { 1: pr.gasA, 2: pr.gasB, edited1: false, edited2: false, label: pr.label || "" };
+  for (const id of PRESET_MAT_KEYS) {
+    const el = document.getElementById(id);
+    if (el) el.value = pr.matProps && id in pr.matProps ? pr.matProps[id] : el.defaultValue;
+  }
+  // Leaving a validation preset returns the operating point it set (column, wall, feed, run) to the page defaults.
+  const resetTrun = !pr.operating && !!applyPreset.ownedOperating && applyPreset.ownedOperating.includes("t_run");
+  if (!pr.operating && applyPreset.ownedOperating) {
+    for (const id of applyPreset.ownedOperating) {
+      const el = document.getElementById(id);
+      if (el) el.value = el.defaultValue;
+    }
+  }
+  applyPreset.ownedOperating = pr.operating ? Object.keys(pr.operating) : null;
+  // Validation presets also carry the operating point and model options. Leaving one restores the defaults
+  // it changed, so its adiabatic / constant-D_m / v0 settings do not leak into a material preset.
+  if (pr.operating) {
+    for (const [id, val] of Object.entries(pr.operating)) {
       const el = document.getElementById(id);
       if (el) el.value = val;
     }
   }
+  const owns = !!pr.operating, prevOwned = applyPreset.ownedModes;
+  if (owns || prevOwned) {
+    if (typeof setFlowInputMode === "function") setFlowInputMode(pr.flowInputMode || "Q");
+    if (typeof setThermalMode === "function") {
+      const basicIso = !pr.thermalMode && isBasicUi() && window.thermalAuto !== false;
+      setThermalMode(pr.thermalMode || (basicIso ? "isothermal" : "nonisothermal"));
+      window.thermalAuto = basicIso ? true : undefined;
+    }
+    const ds = document.getElementById("dispModel");
+    if (ds) { ds.value = pr.dispModel || "r76"; if (typeof onDispModelChange === "function") onDispModelChange(); }
+    const ei = document.getElementById("chkErgunInertial");
+    if (ei) ei.checked = pr.ergunInertial !== undefined ? pr.ergunInertial : true;
+    if (typeof syncDpEquationTabs === "function") syncDpEquationTabs();
+    // Haghpanah 2013 fixes the inlet velocity; a validation preset sets it, leaving one returns the default.
+    if (typeof setInletBC === "function") setInletBC(pr.inletBC || "velocity");
+  }
+  if (pr.dm && pr.dm.value != null) document.getElementById("Dm_custom").value = pr.dm.value;
+  if (typeof setDmMode === "function") setDmMode(pr.dm ? pr.dm.mode : "feed");
+  applyPreset.ownedModes = owns;
   // Mass-transfer mode per preset; presets without one use macropore, molecular only.
   const mt = pr.mtc || { mode: "macropore", knudsen: false };
   document.getElementById("chkKnudsenSolo").checked = !!mt.knudsen;
   setMTCMode(mt.mode, document.querySelector(`#mtcModeTabs .mtc-tab[data-mode="${mt.mode}"]`));
   document.getElementById("citationBox").textContent = presetCitation(pr);
+  presetBorrowedNote(pr);
   updateFullerPreview();
   updateMTCPreview();
+  if (resetTrun) {
+    const tr = document.getElementById("t_run");
+    if (tr) tr.value = document.getElementById("simMode").value === "des" ? 600 : 12000;
+    if (typeof updateTrunSuggestion === "function") {
+      window.v5Tbt = NaN;
+      updateTrunSuggestion();
+      if (tr && isFinite(window.v5Tbt) && window.v5Tbt > 0) tr.value = Math.round(trunBand().def * window.v5Tbt);
+    }
+  }
   updateTrunSuggestionDebounced();
+  if (typeof v5AlsoUsed === "function") v5AlsoUsed();
 }
 
 /**

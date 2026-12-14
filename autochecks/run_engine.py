@@ -84,7 +84,7 @@ json.dump({'t': d['out']['time'], 'y': d['out']['y1out'], 'T': d['out']['Tout'],
            'mb2': d['meta']['mb2']['err_pct'], 'yf': d['meta']['y_Feed']},
           open(sys.argv[1], 'w'))
 """
-env = dict(os.environ, BTDIR=os.environ['BTDIR'], BT_SOLVER='scipy')
+env = dict(os.environ, BTDIR=os.environ['BTDIR'], BT_SOLVER='scipy', BT_ENGINE='py')   # BT_SOLVER acts on the Python engine only (the C engine has no fallback)
 pth = OUT.replace('.json', '-fallback.json')
 proc = subprocess.run([sys.executable, '-c', cmp_src, pth], env=env,
                       capture_output=True, text=True)

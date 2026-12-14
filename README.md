@@ -11,8 +11,9 @@ no account and no telemetry.
 **▶ [Open it in your browser](https://mk-learning-python07.github.io/dynamic-column-breakthrough/)** — nothing to install; Windows, macOS,
 Linux and ChromeOS.
 
-**Current release: `2026.09v5`** — the new web version, plus desktop downloads
-for Windows and Linux, on a compiled engine 7–31× faster than before. See
+**Current release: `2026.09v6`** — Basic and Advanced modes, four thermal modes,
+an automatic run length and a corrected mass-balance report; the last desktop
+release. See
 the [release notes](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/releases/latest).
 
 **Full documentation is available in the [Wiki](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki).**
@@ -39,47 +40,32 @@ kept in your browser's own storage on your computer.
 The same simulator as a program you keep, for working without an internet
 connection or where your institution prefers installed software.
 
+2026.09v6 is the last desktop release. Later versions (v7, with water and more
+components) move to a hosted API behind the web interface; the v6 desktop app
+keeps working and reads its own case files.
+
 1. Go to [Releases](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/releases)
-   and download `BreakthroughSimulator-windows.exe` (about 242 MB) for
-   Windows 10/11, or `BreakthroughSimulator-linux-x86_64.tar.gz` (about 98 MB)
-   for Linux (x86_64, glibc 2.28 or newer: Ubuntu 20.04, Debian 10,
-   RHEL / Rocky / AlmaLinux 8, Fedora 29 and later).
-2. **Windows** — double-click the `.exe`.
-   **Linux** — extract the archive and run the launcher:
-
-   ```
-   tar -xzf BreakthroughSimulator-linux-x86_64.tar.gz
-   cd BreakthroughSimulator-linux-x86_64
-   ./run-breakthrough-simulator.sh
-   ```
-
-   Optionally `./install.sh` once, from a permanent folder, to add it to your
-   application menu. To upgrade, run the new version's `install.sh` the same
-   way; it replaces the previous installation.
-3. Your browser opens at `http://127.0.0.1:8000` after a few seconds, or on the
-   next free port if 8000 is already in use.
+   and download `BreakthroughSimulator-windows.exe` (about 245 MB) for
+   Windows 10/11. There is no Linux or macOS download for 2026.09v6: use the web
+   version there (the 2026.09v5 Linux build remains on its release page).
+2. Double-click the `.exe`. Your browser opens at `http://127.0.0.1:8000` after a
+   few seconds, or on the next free port if 8000 is already in use.
 
 Nothing is installed: no administrator rights are requested, and no registry
-keys, services or startup entries are created. Deleting the file or folder
-removes the application completely. Closing the browser tab shuts down the
-background process within about half a minute.
-
-The Linux download is a folder rather than a single file; keep the extracted
-layout intact, as the launcher requires `BreakthroughSimulator/_internal/`
-beside it.
+keys, services or startup entries are created. Deleting the file removes the
+application completely. Closing the browser tab shuts down the background
+process within about half a minute.
 
 On first run, Windows displays *"Windows protected your PC"* because the build
-is not code-signed; click **More info → Run anyway**. The Windows build also
-takes a few seconds on each launch while roughly 200 MB of Python and scientific
-libraries unpack; the Linux build is pre-extracted and starts immediately. Both
-are covered in
+is not code-signed; click **More info → Run anyway**. The app also takes a few
+seconds on each launch while roughly 200 MB of Python and scientific libraries
+unpack. Both are covered in
 [Troubleshooting](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Troubleshooting).
 
 **Verify your download** against the `SHA256SUMS` published with each release:
 
 ```
-certutil -hashfile BreakthroughSimulator-windows.exe SHA256      Windows
-sha256sum -c SHA256SUMS                                          Linux
+certutil -hashfile BreakthroughSimulator-windows.exe SHA256
 ```
 
 ## What it does
@@ -102,8 +88,9 @@ concentration front.
 
 **Physics**
 
-- Coupled mass, momentum and energy balances, non-isothermal, with a separate
-  wall energy balance
+- Coupled mass, momentum and energy balances with a separate wall energy
+  balance, in four **thermal modes**: non-isothermal (bed, wall, ambient),
+  insulated, ideal adiabatic and isothermal
 - **13 isotherm models** per component: Linear, Langmuir (SSL), Dual-Site
   Langmuir, Dual-Site Langmuir-Freundlich, Dual-Site BET, Toth, Sips/Hill,
   Freundlich, Anti-Langmuir, Quadratic, BET, Type V, Sips+Henry
@@ -130,8 +117,15 @@ concentration front.
 
 **Interface**
 
+- **Basic and Advanced modes**: Basic shows what a breakthrough needs (material,
+  gases, feed, column, the common isotherms, thermal mode, mass-transfer rate),
+  starts isothermal and sets the run length automatically; Advanced shows every
+  input. Hidden inputs keep their values and are listed at the end of each step
+- For a new material: energies in J/mol or kJ/mol, loadings in mmol/g, b at a
+  reference temperature converted to b₀, inner diameter and packed mass as inputs
 - Two pages: a six-step Inputs walk-through with live input checks, and
-  Results; built-in guide and tour; colour-blind-safe light and dark themes
+  Results; built-in guide and tour in both modes; seven colour palettes in light
+  and dark, one of them colour-blind safe
 - Live isotherm preview while you edit parameters: both pure-component
   isotherms at the feed temperature and at a chosen offset, with the feed
   partial pressures marked
@@ -154,16 +148,21 @@ concentration front.
   fallbacks do not enforce non-negativity
 - Inputs that make the bed pressure drop too small to resolve are flagged before
   the run, with the inputs to change
-- A built-in suite of 144 engine self-checks passes on both engines for every
+- An automatic run length: the run continues until the outlet reaches the feed
+  (or the bed is clean) and the temperatures settle, so the final loading
+  matches the isotherm
+- A built-in suite of 170 engine self-checks passes on both engines for every
   published build
 
 **Working with results**
 
-- A results summary with breakthrough time, loadings against equilibrium, peak
-  bed temperature and a *Can I trust this run?* check panel
+- A results summary with breakthrough time, the amount captured by breakthrough
+  (mmol/g), loadings against equilibrium, the temperature extreme and a
+  *Solver checks* line; a list of this session's runs, erased when the tab closes
 - Breakthrough curves, normalised molar flow, temperature profiles, pressure,
-  outlet flow, loading and wall temperature — against real time or dimensionless
-  τ, with legends placed automatically clear of the data
+  outlet flow, loading and wall temperature — against real time, dimensionless
+  τ or time per gram of adsorbent (min/g), opening on the front, with a time
+  play slider and legends placed automatically clear of the data
 - Every run verified two ways for each component: accumulated loading against
   the isotherm at feed conditions, and mole conservation across the column
 - All dimensionless groups computed and reported for every run
@@ -184,10 +183,10 @@ concentration front.
 | [The Model](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/The-Model) | Governing equations, dimensionless groups, numerics, verification |
 | [Isotherm Models](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Isotherm-Models) | All thirteen models, IAST and competitive mixing |
 | [Mass Transfer](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Mass-Transfer) | LDF, resistances in series, the five modes |
-| [Adsorbent Presets](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Adsorbent-Presets) | The five presets and their sources |
+| [Adsorbent Presets](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Adsorbent-Presets) | The five material presets, the validation case and their sources |
 | [Limitations](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Limitations) | What it does not model |
 | [Privacy and Security](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Privacy-and-Security) | What runs on your machine, and source availability |
-| [Troubleshooting](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Troubleshooting) | SmartScreen, antivirus, checksums, startup failures |
+| [Troubleshooting](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/Troubleshooting) | SmartScreen, antivirus, checksums, solver messages, startup failures |
 | [References](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/wiki/References) | Every source, and how to cite |
 
 ## Before you rely on it
@@ -231,7 +230,7 @@ interface, the tests and the build scripts. The layout:
 | `tools/` | Builds the web version and its generated data |
 | `tests/` | Gates comparing the C engine with Python, WebAssembly with native, JavaScript with Python, and browser sweeps; results and the procedure in `tests/CHECKPOINTS.md` |
 | `autochecks/` | Headless checks of the engine, the server and the interface code |
-| `validation-calf20/` | Measured CALF-20 breakthrough data (Nguyen et al., 2022) and the script that compares the simulator with it |
+| `validation/` | One script per paper that runs the simulator on its published inputs, the generated comparison `VALIDATION.md`, and the papers' data (digitised or from supporting information). The data stay in this private repository and are not distributed: copyright is not cleared and no decision on sharing has been taken; the list of papers and the results are what is shared |
 | `build_exe.py`, `build.sh`, `build.bat`, `build_macos.command` | Desktop builds (PyInstaller) |
 | `wiki/`, `publish-wiki.sh`, `publish-web.sh` | The wiki source and the scripts that publish the wiki and the web version |
 
@@ -271,12 +270,13 @@ The software is released under the [MIT License](LICENSE); the documentation,
 including the wiki, under [CC BY 4.0](LICENSE-DOCS.md). Bundled components keep
 their own licences (SUNDIALS, KaTeX, SheetJS, and the Inter and IBM Plex Mono
 fonts in this repository; Python, NumPy, SciPy, scikit-sundae, SuperLU_MT,
-FastAPI, uvicorn and wasi-libc in the builds); full attributions are in the app
+FastAPI and uvicorn in the desktop app; the Zig compiler runtime, wasi-libc and
+mingw-w64 start-up code linked into the C engine builds); full attributions are in the app
 under **Credits** (footer, or the **Case** menu).
 
 ## Citation
 
-> Anand, M. (2026). *Dynamic Column Breakthrough Simulator* (version 2026.09v5)
+> Anand, M. (2026). *Dynamic Column Breakthrough Simulator* (version 2026.09v6)
 > [computer software]. https://github.com/Mk-learning-python07/dynamic-column-breakthrough
 
 Please also cite the sources underlying the preset and theory your results

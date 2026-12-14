@@ -38,13 +38,13 @@ for model in ISO_MODELS:
         p = iso_params.gen(model)
         s = iso_to_struct({'model': model, 'params': p})
         Pbar, T, q = cell_states(N)
-        for hcfg in ({'mode': 'auto'}, {'mode': 'const', 'value': float(rng.uniform(-50000, -5000))},
+        for hcfg in ({'mode': 'auto'}, {'mode': 'isosteric'}, {'mode': 'const', 'value': float(rng.uniform(-50000, -5000))},
                      {'mode': 'linearQ', 'm': float(rng.uniform(-8000, 8000)), 'c': float(rng.uniform(-50000, -5000))}):
             hs = heat_to_struct(hcfg)
             py = np.asarray(be.isosteric_heat(model, p, Pbar, T, hcfg, q), dtype=float) * np.ones(N)
             cc = np.array([lib.bt_isosteric_heat(s, hs, Pbar[j], T[j], q[j]) for j in range(N)])
-            tol = FD_TOL if (model == 'DSBET' and hcfg['mode'] == 'auto') else None
-            rep.compare(f"heat {hcfg['mode']:<7} {model:<8} #{k}", py, cc, tol=tol)
+            tol = FD_TOL if (model == 'DSBET' and hcfg['mode'] in ('auto', 'isosteric')) else None
+            rep.compare(f"heat {hcfg['mode']:<9} {model:<8} #{k}", py, cc, tol=tol)
 
 for name in ('ZEOLITE13X_PRESET', 'ACTIVATED_CARBON_PRESET', 'CALF20_PRESET'):
     pr = dict(getattr(be, name)); pr.update(mode='ads', N_grid=30, t_run=1000.0)

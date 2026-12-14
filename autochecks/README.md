@@ -40,6 +40,38 @@ not even start (no environment, no dependencies).
 
 ---
 
+## Browser checks (ui_checks.py)
+
+A fourth tool drives the real page in headless Chromium and decides the `[ ]` items a browser can decide
+(visible text, element presence, values after an action, run outputs, saved-case round trips, report HTML, tour,
+Basic/Advanced, presets, thermal modes, ...). It covers sections 2, 3, 4, 5, 6, 12, 13, 16 and 17.
+
+```
+pip install playwright
+python -m playwright install chromium
+python autochecks/ui_checks.py                    # desktop app: starts bt_server.py itself on a free port from 8700
+python tools/build_web.py && python autochecks/ui_checks.py --target web --checks checks_linux.txt
+python autochecks/ui_checks.py --only 17          # one section
+python autochecks/ui_checks.py --list             # every check id with its item text
+```
+
+`autochecks\run.bat --ui` / `bash autochecks/run.sh --ui` run it after the other suites. In the cloud set
+`BT_STRESS_PY=/path/to/python` so the server gets an interpreter that has scipy.
+
+Output goes to `autochecks/logs/<time>/`: `ui_checks.log`, `results.json`, a screenshot for every N and ?, and an
+**annotated copy** of the checklist (`checks_windows.txt` on Windows, `checks_linux.txt` otherwise, or `--checks FILE`)
+with each automated item set to `[Y]` / `[N]` / `[?]` and `{ui_checks: <id>: note}` appended. Your own checklist file is
+never modified: read the copy, then carry the verdicts over. Any page error or console error fails the check it happens in.
+Check ids are section.item (counted in `checks_linux.txt`; section 16 in `checks_windows.txt`).
+
+Always left to a person or the packaged exe: the .exe / installer / build scripts, file-explorer dialogs, ports held
+by other programs, the update panel against GitHub, printing and PDF appearance, visual judgement (legends, colours,
+dark-mode lists, pixel layout) and the local Z13X / CALF-20 datasets (sections 14 and 15). The log lists every
+remaining `[ ]` item at the end. An N from this tool is a result about the app (or about an out-of-date checklist
+item), not a harness failure: read its note and the screenshot.
+
+---
+
 ## What the three suites cover
 
 | # | Suite | File | Time | Covers |
