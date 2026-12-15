@@ -7,7 +7,7 @@ complete reference, from first launch to the governing equations.
 
 [**Open the web version**](https://mk-learning-python07.github.io/dynamic-column-breakthrough/) — nothing to install — or
 [**download the desktop app**](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/releases/latest)
-for Windows (2026.09v6 is the last desktop release). Installation and first launch are covered in the
+for Windows or Linux (2026.09v6 is the last desktop release; v7 moves to a hosted API). Installation and first launch are covered in the
 [README](https://github.com/Mk-learning-python07/dynamic-column-breakthrough).
 
 ## Getting started

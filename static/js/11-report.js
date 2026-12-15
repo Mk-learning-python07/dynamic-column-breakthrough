@@ -108,6 +108,7 @@ const REPORT_SCHEMA = 2;
  *   void - updates the whole form; redraws or clears results
  */
 function applyReport(report) {
+  if (typeof clearModelMemo === "function") clearModelMemo();
   const sv = Number(report.schemaVersion);
   if (!isFinite(sv)) {
     log("This case file has no schema version - it predates the current format. "

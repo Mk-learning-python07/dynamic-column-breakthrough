@@ -46,9 +46,11 @@ keeps working and reads its own case files.
 
 1. Go to [Releases](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/releases)
    and download `BreakthroughSimulator-windows.exe` (about 245 MB) for
-   Windows 10/11. There is no Linux or macOS download for 2026.09v6: use the web
-   version there (the 2026.09v5 Linux build remains on its release page).
-2. Double-click the `.exe`. Your browser opens at `http://127.0.0.1:8000` after a
+   Windows 10/11, or `BreakthroughSimulator-linux-x86_64.tar.gz` for 64-bit
+   Linux with glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later).
+   There is no macOS download: use the web version there.
+2. Windows: double-click the `.exe`. Linux: `tar -xzf` the file, then run
+   `./run-breakthrough-simulator.sh` inside the extracted folder. Your browser opens at `http://127.0.0.1:8000` after a
    few seconds, or on the next free port if 8000 is already in use.
 
 Nothing is installed: no administrator rights are requested, and no registry
@@ -65,7 +67,8 @@ unpack. Both are covered in
 **Verify your download** against the `SHA256SUMS` published with each release:
 
 ```
-certutil -hashfile BreakthroughSimulator-windows.exe SHA256
+certutil -hashfile BreakthroughSimulator-windows.exe SHA256        (Windows)
+sha256sum BreakthroughSimulator-linux-x86_64.tar.gz                (Linux)
 ```
 
 ## What it does

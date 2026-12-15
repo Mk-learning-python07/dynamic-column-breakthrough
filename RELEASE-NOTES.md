@@ -4,6 +4,13 @@ Paste the text below into the GitHub release description.
 
 ---
 
+> **Re-issued 15 December 2026** with two input fixes, a rebuilt Windows exe and a new Linux build.
+> "Have b at a reference temperature" now keeps T_ref and the other boxes after each *Set*, so d, c and the
+> other affinities are converted at the temperature you entered (before, the second one silently used 25 °C),
+> and editing the energy afterwards re-derives b0. Switching an isotherm model away and back keeps the values
+> you typed. Results of runs are unchanged. 2026.09v6 remains the last desktop release: from v7 the
+> simulator moves to a hosted API behind the web interface.
+
 This is the last desktop release. It adds a Basic mode for chemists, four thermal modes, an automatic run
 length and a corrected mass balance report, and the app now says which papers it was checked against. The
 next version moves to a hosted service behind the same web interface; the desktop builds stop at 2026.09v6.
@@ -29,10 +36,12 @@ next version moves to a hosted service behind the same web interface; the deskto
 |---|---|
 | **Any browser** | **[Open the web version](https://mk-learning-python07.github.io/dynamic-column-breakthrough/)** |
 | Windows 10/11 x64 | `BreakthroughSimulator-windows.exe` |
+| Linux x86_64, glibc 2.28+ | `BreakthroughSimulator-linux-x86_64.tar.gz` |
 
 No installer, no account, no telemetry; every calculation runs on your own computer. Windows: double-click;
 SmartScreen warns once (*More info → Run anyway*). Verify the download against `SHA256SUMS`:
-`certutil -hashfile BreakthroughSimulator-windows.exe SHA256`.
+`certutil -hashfile BreakthroughSimulator-windows.exe SHA256`. Linux: extract, run
+`./run-breakthrough-simulator.sh`; verify with `sha256sum BreakthroughSimulator-linux-x86_64.tar.gz`.
 
 ## New
 

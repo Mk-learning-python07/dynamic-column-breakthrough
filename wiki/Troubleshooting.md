@@ -204,9 +204,11 @@ then shutdown with a 10 s hard limit (`BT_EXIT_GRACE`, `BT_SHUTDOWN_LIMIT`).
 
 ## Linux and macOS
 
-2026.09v6 has no Linux or macOS download: use the
-[web version](https://mk-learning-python07.github.io/dynamic-column-breakthrough/), which runs the same engine.
-The 2026.09v5 Linux build remains on its release page.
+2026.09v6 has a Linux download, `BreakthroughSimulator-linux-x86_64.tar.gz`, for 64-bit
+Linux with glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later). Extract it and run
+`./run-breakthrough-simulator.sh`. A `GLIBC_2.xx not found` error means the distribution is older
+than that: use the [web version](https://mk-learning-python07.github.io/dynamic-column-breakthrough/),
+which runs the same engine. There is no macOS download.
 
 ## Verifying your download
 

@@ -28,8 +28,8 @@ below before quoting results.
   *width* carries the greater uncertainty, because a linear driving force
   represents a self-sharpening front as somewhat too broad.
 - **Platforms.** The web version runs in any current browser, including on
-  Linux, macOS and ChromeOS. The 2026.09v6 desktop build is for Windows only (the
-  2026.09v5 Linux build remains on its release page). 2026.09v6 is
+  Linux, macOS and ChromeOS. The 2026.09v6 desktop build is for Windows and 64-bit
+  Linux (glibc 2.28 or newer); there is no macOS build. 2026.09v6 is
   the last desktop release: later versions move to a hosted API with the web
   interface.
 - **No bundled worked examples.** Presets supply isotherm parameters and, for

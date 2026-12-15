@@ -1463,6 +1463,34 @@ def c1357(c):
     return v.done(f"{q[0]:.2f} -> {q[1]:.2f} SLPM")
 
 
+@chk("13.58", r"\"Have b at a reference temperature\": setting b0 keeps T_ref")
+def c1358(c):
+    """DSL: Set b0 then Set d0 at T_ref 30 C; panel stays open, both b(T_ref), d(T_ref) round-trip; dHb edit re-derives b0."""
+    c.open(); v = V()
+    r = c.ev("""()=>{const R=8.314462618,Tr=303.15,F=(s,x)=>{const e=document.querySelector(s);e.value=x;e.dispatchEvent(new Event('input',{bubbles:true}))};
+      compState[1].model='DSL';compState[1].params={};MODELS.DSL.schema.forEach(f=>compState[1].params[f.key]=f.default);renderParamFields(1);
+      document.querySelector('#paramFields1 details.bref').open=true;brefKeep(1);F('#brefT1','30');F('#bref1_b0','1.5');F('#bref1_d0','0.2');
+      document.querySelector('#bref1_b0').nextElementSibling.click();const kept=[document.querySelector('#paramFields1 details.bref').open,brefT1.value,bref1_d0.value];
+      document.querySelector('#bref1_d0').nextElementSibling.click();const P=()=>compState[1].params,b=k=>P()[k]*Math.exp(-P()[k==='b0'?'dHb':'dHd']/(R*Tr));
+      const bd=[b('b0'),b('d0')];F('#p1_dHb',String(eShow(-40000)));return {kept,bd,b2:b('b0')}}""")
+    v.t(r["kept"] == [True, "30", "0.2"], "panel open, T_ref and d kept after Set b0", r["kept"])
+    v.t(abs(r["bd"][0] - 1.5) < 1e-4 and abs(r["bd"][1] - 0.2) < 1e-5, "b and d at 30 C round-trip", r["bd"])
+    v.t(abs(r["b2"] - 1.5) < 1e-4, "dHb edit keeps b(T_ref)", r["b2"])
+    c.ev("()=>{renderParamFields(1)}"); return v.done("b, d at T_ref")
+
+
+@chk("13.59", r"Isotherm model: switching away and back keeps the values typed")
+def c1359(c):
+    """DSL b0 typed, Toth, back to DSL: b0 kept; a preset clears the memory."""
+    c.open(); v = V()
+    r = c.ev("""()=>{setIsothermMode('IAST',document.querySelector('#isothermModeTabs .mtc-tab[data-mode="IAST"]'));modelSel1.value='DSL';onModelChange(1);const e=document.getElementById('p1_b0');e.value='0.001234';e.dispatchEvent(new Event('input',{bubbles:true}));
+      modelSel1.value='TOTH';onModelChange(1);modelSel1.value='DSL';onModelChange(1);const kept=compState[1].params.b0;
+      applyPreset('csac_co2n2');setIsothermMode('IAST',document.querySelector('#isothermModeTabs .mtc-tab[data-mode="IAST"]'));const m=compState[1].model;
+      modelSel1.value=m==='TOTH'?'SSL':'TOTH';onModelChange(1);modelSel1.value='DSL';onModelChange(1);return [kept,compState[1].params.b0]}""")
+    v.t(r[0] == 0.001234, "b0 kept after DSL -> Toth -> DSL", r[0]); v.t(r[1] != 0.001234, "a preset clears the remembered values", r[1])
+    return v.done("model memory")
+
+
 @chk("17.50", r"Basic Computed params: 14 rows")
 def c1750(c):
     """Basic hides the solver-level Computed params rows; Advanced shows more."""

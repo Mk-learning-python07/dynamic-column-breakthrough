@@ -15,7 +15,7 @@
 set -euo pipefail
 
 REPO="Mk-learning-python07/dynamic-column-breakthrough"
-VERSION="2026.09v5"
+VERSION="2026.09v6"
 
 # Where to keep the wiki clone: an explicit override, the Codespace path when
 # it exists, otherwise a temporary directory.
@@ -114,7 +114,7 @@ complete reference, from first launch to the governing equations.
 
 [**Open the web version**](https://mk-learning-python07.github.io/dynamic-column-breakthrough/) — nothing to install — or
 [**download the desktop app**](https://github.com/Mk-learning-python07/dynamic-column-breakthrough/releases/latest)
-for Windows (2026.09v6 is the last desktop release). Installation and first launch are covered in the
+for Windows or Linux (2026.09v6 is the last desktop release; v7 moves to a hosted API). Installation and first launch are covered in the
 [README](https://github.com/Mk-learning-python07/dynamic-column-breakthrough).
 
 ## Getting started
@@ -378,8 +378,8 @@ below before quoting results.
   *width* carries the greater uncertainty, because a linear driving force
   represents a self-sharpening front as somewhat too broad.
 - **Platforms.** The web version runs in any current browser, including on
-  Linux, macOS and ChromeOS. The 2026.09v6 desktop build is for Windows only (the
-  2026.09v5 Linux build remains on its release page). 2026.09v6 is
+  Linux, macOS and ChromeOS. The 2026.09v6 desktop build is for Windows and 64-bit
+  Linux (glibc 2.28 or newer); there is no macOS build. 2026.09v6 is
   the last desktop release: later versions move to a hosted API with the web
   interface.
 - **No bundled worked examples.** Presets supply isotherm parameters and, for
@@ -1048,9 +1048,11 @@ then shutdown with a 10 s hard limit (`BT_EXIT_GRACE`, `BT_SHUTDOWN_LIMIT`).
 
 ## Linux and macOS
 
-2026.09v6 has no Linux or macOS download: use the
-[web version](https://mk-learning-python07.github.io/dynamic-column-breakthrough/), which runs the same engine.
-The 2026.09v5 Linux build remains on its release page.
+2026.09v6 has a Linux download, `BreakthroughSimulator-linux-x86_64.tar.gz`, for 64-bit
+Linux with glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later). Extract it and run
+`./run-breakthrough-simulator.sh`. A `GLIBC_2.xx not found` error means the distribution is older
+than that: use the [web version](https://mk-learning-python07.github.io/dynamic-column-breakthrough/),
+which runs the same engine. There is no macOS download.
 
 ## Verifying your download
 
