@@ -2,17 +2,17 @@
 
 <html lang="en">
 <head>
-<script src="web/bt_web.js?v=bcb4abacb5"></script>
+<script src="web/bt_web.js?v=2f7e04e7e6"></script>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <title>Dynamic Column Breakthrough Simulator</title>
 <link href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20256%20256%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%235fe3c4%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%232ea88a%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%27256%27%20height%3D%27256%27%20rx%3D%2758%27%20fill%3D%27url%28%23g%29%27%2F%3E%3Cpath%20d%3D%27M30%20198C86%20198%2092%20190%20116%20148C140%20106%20146%2058%20226%2058%27%20stroke%3D%27%2304120d%27%20stroke-width%3D%2732%27%20stroke-linecap%3D%27round%27%20fill%3D%27none%27%2F%3E%3C%2Fsvg%3E" rel="icon"/>
-<link href="vendor/katex/katex.min.css?v=bcb4abacb5" rel="stylesheet"/>
-<link href="vendor/fonts/fonts.css?v=bcb4abacb5" rel="stylesheet"/>
-<link href="static/css/app.css?v=bcb4abacb5" rel="stylesheet"/>
-<link href="static/css/v5.css?v=bcb4abacb5" rel="stylesheet"/>
-<link href="static/css/timeplay.css?v=bcb4abacb5" rel="stylesheet"/>
-<link href="static/css/palettes.css?v=bcb4abacb5" rel="stylesheet"/>
+<link href="vendor/katex/katex.min.css?v=2f7e04e7e6" rel="stylesheet"/>
+<link href="vendor/fonts/fonts.css?v=2f7e04e7e6" rel="stylesheet"/>
+<link href="static/css/app.css?v=2f7e04e7e6" rel="stylesheet"/>
+<link href="static/css/v5.css?v=2f7e04e7e6" rel="stylesheet"/>
+<link href="static/css/timeplay.css?v=2f7e04e7e6" rel="stylesheet"/>
+<link href="static/css/palettes.css?v=2f7e04e7e6" rel="stylesheet"/>
 <script>
 // Runs before first paint so the app never flashes the wrong theme.
 // Saved choice wins; otherwise follow the OS, falling back to dark.
@@ -28,26 +28,26 @@
     (p === "slate" || p === "monograph" || p === "process" || p === "crisp" || p === "greengold" || p === "access") ? p : "original");
 })();
 </script>
-<script defer="" src="vendor/katex/katex.min.js?v=bcb4abacb5"></script>
-<script defer="" src="vendor/katex/auto-render.min.js?v=bcb4abacb5"></script>
-<script defer="" src="vendor/xlsx/xlsx.full.min.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/00-references.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/01-constants.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/02-isotherms.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/03-presets.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/04-transport.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/05-ui-forms.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/06-ui-helpers.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/07-tour.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/08-sim.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/09-plot-engine.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/10-charts.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/11-report.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/12-main.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/13-updates.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/14-v5-shell.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/15-timeplay.js?v=bcb4abacb5"></script>
-<script defer="" src="static/js/16-session-runs.js?v=bcb4abacb5"></script>
+<script defer="" src="vendor/katex/katex.min.js?v=2f7e04e7e6"></script>
+<script defer="" src="vendor/katex/auto-render.min.js?v=2f7e04e7e6"></script>
+<script defer="" src="vendor/xlsx/xlsx.full.min.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/00-references.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/01-constants.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/02-isotherms.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/03-presets.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/04-transport.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/05-ui-forms.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/06-ui-helpers.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/07-tour.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/08-sim.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/09-plot-engine.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/10-charts.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/11-report.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/12-main.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/13-updates.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/14-v5-shell.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/15-timeplay.js?v=2f7e04e7e6"></script>
+<script defer="" src="static/js/16-session-runs.js?v=2f7e04e7e6"></script>
 </head>
 <body>
 <header class="v5-top">
@@ -647,6 +647,7 @@
 <a aria-label="MIT License (software); documentation under CC BY 4.0" class="cc-badge" href="https://github.com/Mk-learning-python07/dynamic-column-breakthrough/blob/main/LICENSE" rel="license noopener" target="_blank"><span class="cc-mark">MIT</span></a>
 <span>© <span class="foot-year"></span> Muthukrishnan Anand</span><span>Built with Claude</span><button class="foot-link" onclick="openCredits()" type="button">Credits</button><span class="foot-ver" id="appVersion"></span><span class="foot-upd" hidden="" id="updNotice"></span><details class="foot-more"><summary>About &amp; disclaimer</summary><div class="foot-pop">
 <p><b>Local only.</b> Runs entirely on your machine: in the desktop app through a local server, in the web version inside the browser tab. No accounts, analytics or tracking; the single optional exception is the desktop app's update check under Credits.</p>
+<p><b>Last desktop release.</b> 2026.09v6 is the last desktop build (Windows and Linux). From v7 the simulator moves to a hosted API behind this web interface; the v6 desktop app keeps working and reads its own case files.</p>
 <p class="warnt"><b>Dry basis only.</b> Water vapour and humidity co-adsorption are not modelled.</p>
 <p><b>For educational use.</b> Outputs should be validated against your own data and reviewed with engineering judgement before use in any design or decision-making context. The author accepts no liability for results applied beyond their intended educational purpose.</p>
 <p>Software under the <a href="https://github.com/Mk-learning-python07/dynamic-column-breakthrough/blob/main/LICENSE" rel="license noopener" target="_blank">MIT License</a>; documentation under <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener" target="_blank">CC BY 4.0</a>.</p>

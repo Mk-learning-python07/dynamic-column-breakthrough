@@ -2,10 +2,10 @@
 // during a solve and Stop can terminate it at once. Messages:
 //   in : {id, type: 'simulate', body}
 //   out: {type: 'log', line} ... then {id, type: 'result', payload} | {id, type: 'error', status, detail}
-import { loadEngine } from './engine/bt_wasm.js?v=bcb4abacb5';
-import { simulate, HttpError } from './engine/bt_results.js?v=bcb4abacb5';
+import { loadEngine } from './engine/bt_wasm.js?v=2f7e04e7e6';
+import { simulate, HttpError } from './engine/bt_results.js?v=2f7e04e7e6';
 
-const ready = fetch(new URL('./engine/bt_core.wasm?v=bcb4abacb5', import.meta.url))
+const ready = fetch(new URL('./engine/bt_core.wasm?v=2f7e04e7e6', import.meta.url))
   .then((r) => { if (!r.ok) throw new Error(`bt_core.wasm: HTTP ${r.status}`); return r.arrayBuffer(); })
   .then((b) => loadEngine(b, { log: (line) => postMessage({ type: 'log', line: `[c] ${line}` }) }));
 

@@ -1,7 +1,7 @@
 // Inputs for the web build: the JS twin of bt_server.prepare_request / _validate_body and
 // bt_core_bridge.params_to_struct. Same checks, same order, same messages; gated by tests/parity_w2.py.
-import { BT } from './bt_data.js?v=bcb4abacb5';
-import { PyError, pyFloat, pyInt, pyBool, pyRepr, fmtG, reprFloat, getKey, isDict } from './bt_pyfmt.js?v=bcb4abacb5';
+import { BT } from './bt_data.js?v=2f7e04e7e6';
+import { PyError, pyFloat, pyInt, pyBool, pyRepr, fmtG, reprFloat, getKey, isDict } from './bt_pyfmt.js?v=2f7e04e7e6';
 
 export class HttpError extends Error {
   constructor(status, detail) { super(detail); this.status = status; this.detail = detail; }

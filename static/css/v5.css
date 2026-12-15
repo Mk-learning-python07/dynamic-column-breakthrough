@@ -575,3 +575,4 @@ body.ui-basic .basic-only-flex{display:flex!important}
 details.bref{margin:8px 0 2px;font-size:12.5px}
 details.bref summary{cursor:pointer;color:var(--muted)}
 details.bref .v5-ubox .btn{flex:none;padding:4px 10px;font-size:12px}
+details.bref .bref-done{color:var(--accent);font-size:11.5px;font-weight:400}

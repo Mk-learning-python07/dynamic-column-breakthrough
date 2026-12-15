@@ -1,9 +1,9 @@
 // Results for the web build: the JS twin of bt_core_bridge.run_case_c / assemble_result, bt_engine warnings and
 // bt_engine.result_to_json, plus the /api/simulate flow (bt_server). Same keys, same order, same numbers;
 // gated by tests/parity_w3.py.
-import { BT } from './bt_data.js?v=bcb4abacb5';
-import { PyError, fmtG, fmtE, fmtF, reprFloat, pyBool } from './bt_pyfmt.js?v=bcb4abacb5';
-import { prepareRequest, runParams, paramsToStruct, HttpError } from './bt_inputs.js?v=bcb4abacb5';
+import { BT } from './bt_data.js?v=2f7e04e7e6';
+import { PyError, fmtG, fmtE, fmtF, reprFloat, pyBool } from './bt_pyfmt.js?v=2f7e04e7e6';
+import { prepareRequest, runParams, paramsToStruct, HttpError } from './bt_inputs.js?v=2f7e04e7e6';
 
 const has = (d, k) => d !== null && typeof d === 'object' && Object.prototype.hasOwnProperty.call(d, k);
 const get = (d, k, dflt) => (has(d, k) ? d[k] : dflt);

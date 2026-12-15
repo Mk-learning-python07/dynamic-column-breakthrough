@@ -1,7 +1,7 @@
 // /api/cp_gas for the web build: NIST Shomate molar Cp of a binary mixture (bt_engine.shomate_cp, cp_gas_mixture).
-import { BT } from './bt_data.js?v=bcb4abacb5';
-import { pyFloat, pyRepr } from './bt_pyfmt.js?v=bcb4abacb5';
-import { HttpError } from './bt_inputs.js?v=bcb4abacb5';
+import { BT } from './bt_data.js?v=2f7e04e7e6';
+import { pyFloat, pyRepr } from './bt_pyfmt.js?v=2f7e04e7e6';
+import { HttpError } from './bt_inputs.js?v=2f7e04e7e6';
 
 export function shomateCp(gas, T_K) {
   const [A, B, C, D, E, Tmin, Tmax] = BT.GAS_SHOMATE[gas];

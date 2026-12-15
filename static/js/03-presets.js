@@ -375,17 +375,56 @@ function setEnergyUnit(u) {
 /** b at a reference temperature -> b0 of b(T) = b0 exp(-ΔU/RT), same basis and units, using the energy entered beside it. */
 function applyBref(idx, affKey, eKey) {
   const st = compState[idx];
-  const bref = parseFloat(document.getElementById(`bref${idx}_${affKey}`).value);
-  const TrC = parseFloat(document.getElementById(`brefT${idx}`).value);
+  const ui = brefKeep(idx);
+  const bref = parseFloat(ui.v[affKey]);
+  const TrC = parseFloat(ui.T);
   const dE = st.params[eKey];
   if (!(bref > 0) || !isFinite(TrC) || !isFinite(dE)) { showToast("Enter b at T_ref (above 0), T_ref and the energy first", "err"); return; }
   st.params[affKey] = parseFloat((bref * Math.exp(dE / (R_gas * (TrC + T_std)))).toPrecision(6));
+  ui.done[affKey] = { T: TrC, b: bref, e: eKey, set: st.params[affKey] };
   if (window.isoSource) window.isoSource["edited" + idx] = true;
   markPresetCustom();
   renderParamFields(idx);
   updateMTCPreview();
   updateTrunSuggestionDebounced();
-  showToast(`Component ${idx}: ${affKey} set from b at ${TrC} °C`);
+  showToast(`Component ${idx}: ${affKey} set from its value at ${TrC} °C`);
+}
+
+const BREF_UI = {};
+function brefUI(idx) {
+  const k = idx + ":" + compState[idx].model;
+  return BREF_UI[k] || (BREF_UI[k] = { T: "25", open: false, v: {}, done: {} });
+}
+
+/** Keep the b-at-T_ref panel's entries across re-renders (not saved with the case). */
+function brefKeep(idx) {
+  const ui = brefUI(idx);
+  const d = document.querySelector(`#paramFields${idx} details.bref`);
+  if (!d) return ui;
+  ui.open = d.open;
+  const t = document.getElementById(`brefT${idx}`);
+  if (t) ui.T = t.value;
+  d.querySelectorAll(`input[id^="bref${idx}_"]`).forEach(i => { ui.v[i.id.slice(`bref${idx}_`.length)] = i.value; });
+  return ui;
+}
+
+/** After a field edit: a b0 typed over by hand drops its link; an edited energy re-derives b0 from the stored b(T_ref). */
+function brefRelink(idx) {
+  const st = compState[idx], ui = brefUI(idx);
+  Object.entries(ui.done).forEach(([ k, L ]) => {
+    if (st.params[k] !== L.set) {
+      delete ui.done[k];
+      document.querySelector(`label[for="bref${idx}_${k}"] .bref-done`)?.remove();
+      return;
+    }
+    const dE = st.params[L.e];
+    if (!isFinite(dE)) return;
+    const b0 = parseFloat((L.b * Math.exp(dE / (R_gas * (L.T + T_std)))).toPrecision(6));
+    if (b0 === L.set) return;
+    st.params[k] = L.set = b0;
+    const el = document.getElementById(`p${idx}_${k}`);
+    if (el) el.value = b0;
+  });
 }
 
 function renderParamFields(idx) {
@@ -418,11 +457,23 @@ function renderParamFields(idx) {
     return i >= 0 && e ? [ af, e ] : null;
   }).filter(Boolean);
   if (brefPairs.length) {
-    const lab = f => `\\(${f.key.replace(/0$/, "")}\\)`;
-    html += `<details class="bref"><summary>Have \\(b\\) at a reference temperature instead of \\(b_0\\)?</summary>
-      <div class="tip">Many papers give the affinity at one temperature with a heat of adsorption. Enter it in the units above (${affUnitLabel(st.basis, 1)} for a single-site term); \\(b_0 = b(T_{ref})\\,e^{\\Delta E/RT_{ref}}\\) is filled in with the energy entered beside it (\\(\\Delta E\\) = \\(\\Delta H\\) or \\(\\Delta U\\), as labelled), so that \\(b(T) = b_0 e^{-\\Delta E/RT}\\).</div>
-      <div class="two-col"><div class="field"><label for="brefT${idx}">\\(T_{ref}\\) <span>[°C]</span></label><input type="number" id="brefT${idx}" value="25" step="any"></div><span></span>
-      ${brefPairs.map(([ af, e ]) => `<div class="field"><label for="bref${idx}_${af.key}">${lab(schema.find(f => f.key === af.key))} at \\(T_{ref}\\)</label><div class="v5-ubox"><input type="number" id="bref${idx}_${af.key}" step="any" placeholder="value at T_ref"><button type="button" class="btn secondary" onclick="applyBref(${idx},'${af.key}','${e.key}')">Set ${af.key}</button></div></div>`).join("")}</div>
+    const texOf = k => ((schema.find(f => f.key === k) || {}).label || k).match(/\\\((.*?)\\\)/)?.[1] || k;
+    const sym = (k, zero) => {
+      const t = texOf(k);
+      return zero ? t : t.replace(/_0$/, "").replace(/,0\}$/, "}");
+    };
+    const lab = f => `\\(${sym(f.key, false)}\\)`;
+    const list = xs => xs.length < 3 ? xs.join(" and ") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
+    const refList = list(brefPairs.map(([ af ]) => `\\(${sym(af.key, false)}\\)`));
+    const has0 = brefPairs.every(([ af ]) => sym(af.key, true) !== sym(af.key, false));
+    const preList = has0 ? list(brefPairs.map(([ af ]) => `\\(${sym(af.key, true)}\\)`))
+      : brefPairs.length > 1 ? "their pre-exponential factors" : "the pre-exponential factor";
+    const ui = brefUI(idx);
+    const esc = v => String(v ?? "").replace(/"/g, "&quot;");
+    html += `<details class="bref"${ui.open ? " open" : ""} ontoggle="brefKeep(${idx})"><summary>Have ${refList} at a reference temperature instead of ${preList}?</summary>
+      <div class="tip">Many papers give the affinity at one temperature with a heat of adsorption. Enter it in the units above (${affUnitLabel(st.basis, 1)} for a single-site term); \\(b_0 = b(T_{ref})\\,e^{\\Delta E/RT_{ref}}\\) is filled in with the energy entered beside it (\\(\\Delta E\\) = \\(\\Delta H\\) or \\(\\Delta U\\), as labelled), so that \\(b(T) = b_0 e^{-\\Delta E/RT}\\).${brefPairs.some(([ af ]) => af.n !== 1) ? ` Here the affinity multiplies \\(P^n\\). If the paper writes \\((bP)^n\\), enter \\(b^n\\) and use \\(n\\Delta E\\) as the energy.` : ""}</div>
+      <div class="two-col"><div class="field"><label for="brefT${idx}">\\(T_{ref}\\) <span>[°C]</span></label><input type="number" id="brefT${idx}" value="${esc(ui.T)}" step="any" oninput="brefKeep(${idx})"></div><span></span>
+      ${brefPairs.map(([ af, e ]) => `<div class="field"><label for="bref${idx}_${af.key}">${lab(schema.find(f => f.key === af.key))} at \\(T_{ref}\\)${ui.done[af.key] ? ` <span class="bref-done">linked: \\(${sym(af.key, true)}\\) follows the energy, from \\(${sym(af.key, false)}\\) at ${ui.done[af.key].T} °C</span>` : ""}</label><div class="v5-ubox"><input type="number" id="bref${idx}_${af.key}" value="${esc(ui.v[af.key])}" step="any" placeholder="value at T_ref" oninput="brefKeep(${idx})"><button type="button" class="btn secondary" onclick="applyBref(${idx},'${af.key}','${e.key}')">Set \\(${sym(af.key, true)}\\)</button></div></div>`).join("")}</div>
     </details>`;
   }
   let hc = st.heatCfg || { mode: "auto" };
@@ -526,15 +577,28 @@ function onHeatParamInput(idx) {
  * Outputs:
  *   void - resets compState[idx], re-renders, refreshes MTC/t_run previews
  */
+// Values typed under a model this session, per component, so switching away and back keeps them.
+// Cleared by a preset or a loaded case so stale values never come back over them.
+const MODEL_MEMO = {};
+function clearModelMemo() { Object.keys(MODEL_MEMO).forEach(k => delete MODEL_MEMO[k]); Object.keys(BREF_UI).forEach(k => delete BREF_UI[k]); }
+
 function onModelChange(idx) {
   if (window.isoSource) window.isoSource["edited" + idx] = true;
   const model = document.getElementById("modelSel" + idx).value;
-  compState[idx].model = model;
-  compState[idx].params = defaultParamsFor(model);
-  compState[idx].basis = "bar";
-  compState[idx].heatCfg = BLEND_HEAT_MODELS.has(model)
-    ? { mode: "auto" }
-    : { mode: "const", value: -30000 };
+  const st = compState[idx];
+  if (st.model && st.model !== model) MODEL_MEMO[idx + ":" + st.model] = JSON.parse(JSON.stringify({ params: st.params, basis: st.basis, heatCfg: st.heatCfg }));
+  const memo = MODEL_MEMO[idx + ":" + model];
+  st.model = model;
+  if (memo) {
+    Object.assign(st, JSON.parse(JSON.stringify(memo)));
+    if (typeof showToast === "function") showToast(`Component ${idx}: your earlier ${MODELS[model].label} values are back`);
+  } else {
+    st.params = defaultParamsFor(model);
+    st.basis = "bar";
+    st.heatCfg = BLEND_HEAT_MODELS.has(model)
+      ? { mode: "auto" }
+      : { mode: "const", value: -30000 };
+  }
   markPresetCustom();
   renderParamFields(idx);
   if (isothermMode === "competitive" && model !== "SSL" && model !== "DSL") {
@@ -614,6 +678,7 @@ function onParamInput(idx) {
     const el = document.getElementById(`p${idx}_${f.key}`);
     if (el) compState[idx].params[f.key] = eRead(el);
   });
+  brefRelink(idx);
   markPresetCustom();
   updateMTCPreviewDebounced();
   updateTrunSuggestionDebounced();
@@ -767,6 +832,7 @@ const PRESET_MAT_KEYS = [ "rho_s", "Cp_s", "Cp_gas", "epsilon", "epsilon_p", "r_
  *   void - updates compState, form inputs, #citationBox, previews
  */
 function applyPreset(key) {
+  clearModelMemo();
   if (key === "custom") {
     resetToCustomBlank();
     return;
